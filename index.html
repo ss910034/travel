@@ -3,30 +3,33 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>NEON TRIP · 城市任務旅行</title>
+<title>NEON TRIP · 九州任務旅行</title>
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
 <header class="hud-top">
-  <div class="logo"><span>NEON</span>TRIP</div>
+  <div class="hud-left">
+    <div class="logo"><span>NEON</span>TRIP <small id="tripTitle">九州</small></div>
+    <button class="hud-btn" id="openSettings" title="設定：多人同步、AI 金鑰、匯出">⚙ <span class="sync-dot" id="syncDot" title="未同步"></span></button>
+  </div>
   <div class="hud-right">
     <div class="wanted" id="wanted" title="行程強度：平均每天景點數"></div>
-    <div class="money" id="hudMoney">$0</div>
-    <div class="hud-sub" id="hudSub">已花費 · 預估 $0</div>
+    <div class="money" id="hudMoney">¥0</div>
+    <div class="hud-sub" id="hudSub"></div>
   </div>
 </header>
 
 <main class="layout">
-  <section class="map-wrap" id="mapWrap">
-    <svg id="map" xmlns="http://www.w3.org/2000/svg"></svg>
+  <section class="map-wrap">
+    <div id="map"></div>
     <div class="map-tools">
-      <button id="zoomIn" title="放大">＋</button>
-      <button id="zoomOut" title="縮小">－</button>
-      <button id="zoomFit" title="重置">⌖</button>
+      <button id="zoomFit" title="顯示今天的路線">⌖</button>
       <button id="markMode" title="在地圖上點一下，新增自訂地點">📍</button>
+      <button id="scanArea" title="掃描目前畫面範圍內的景點">📡</button>
     </div>
     <div class="map-legend" id="legend"></div>
-    <div class="map-hint" id="mapHint" hidden>標記模式：點地圖新增自訂地點（再按 📍 取消）</div>
+    <div class="map-hint" id="mapHint" hidden></div>
   </section>
 
   <aside class="panel">
@@ -36,10 +39,19 @@
       <button class="tab" data-tab="ledger">帳本</button>
     </nav>
 
-    <!-- 情報：景點 -->
+    <!-- 情報 -->
     <div class="tab-body" id="tab-spots">
+      <button class="btn wide ai-btn" id="openAi">🤖 AI 幫我排行程</button>
+      <form class="row" id="placeSearchForm">
+        <input id="placeSearch" placeholder="搜尋九州任何地點（例：屋久島、一蘭 天神）">
+        <button class="btn" type="submit">🔎</button>
+      </form>
+      <div id="intel"></div>
+
+      <h3>情報庫</h3>
       <div class="row">
-        <input id="spotSearch" placeholder="搜尋地點…">
+        <input id="spotSearch" placeholder="篩選情報庫…">
+        <select id="areaFilter"></select>
       </div>
       <div class="chips" id="catFilter"></div>
       <div class="list" id="spotList"></div>
@@ -47,14 +59,19 @@
 
     <!-- 行程 -->
     <div class="tab-body" id="tab-plan" hidden>
+      <div class="row">
+        <label>出發日期 <input type="date" id="tripStart"></label>
+      </div>
       <div class="days" id="dayTabs"></div>
+      <input class="day-title" id="dayTitle" placeholder="這天的主題（選填）">
       <div class="row">
         <label>出發 <input type="time" id="dayStart"></label>
         <button class="btn" id="optimize" title="依最近距離自動排序">自動排路線</button>
-        <button class="btn ghost" id="delDay" title="刪除這天">刪除此日</button>
+        <button class="btn ghost" id="delDay">刪除此日</button>
       </div>
       <div class="list" id="planList"></div>
       <div class="plan-summary" id="planSummary"></div>
+      <p class="fineprint">交通時間是依直線距離估算的，實際請以導航為準。</p>
     </div>
 
     <!-- 帳本 -->
@@ -68,9 +85,13 @@
 
       <h3>記一筆</h3>
       <form id="expenseForm" class="expense-form">
-        <input id="exTitle" placeholder="項目（例：士林夜市晚餐）" required>
+        <input id="exTitle" placeholder="項目（例：中洲屋台）" required>
         <div class="row">
-          <input id="exAmount" type="number" min="1" step="1" placeholder="金額" required>
+          <input id="exAmount" type="number" min="0.01" step="any" placeholder="金額" required>
+          <select id="exCur"></select>
+        </div>
+        <div class="row">
+          <select id="exType"></select>
           <select id="exPayer"></select>
         </div>
         <div class="split-label">分給：</div>
@@ -78,9 +99,23 @@
         <button class="btn wide" type="submit">💵 入帳</button>
       </form>
 
+      <h3>匯率</h3>
+      <div class="rate-box">
+        <div class="row">
+          <span>1 日圓 =</span>
+          <input id="rateInput" type="number" step="any" min="0">
+          <select id="settleCur"></select>
+          <button class="btn ghost" id="refreshRates" title="從網路抓最新匯率">↻</button>
+        </div>
+        <div class="fineprint" id="rateInfo"></div>
+      </div>
+
       <h3>結算</h3>
       <div id="balances"></div>
       <div id="settle"></div>
+
+      <h3>花費分類</h3>
+      <div id="byType"></div>
 
       <h3>明細</h3>
       <div class="list" id="expenseList"></div>
@@ -88,9 +123,17 @@
   </aside>
 </main>
 
-<div class="splash" id="splash"><div class="splash-title" id="splashTitle"></div><div class="splash-sub" id="splashSub"></div></div>
+<dialog id="modal"><div id="modalBody"></div></dialog>
+<input type="file" id="importFile" accept="application/json,.json" hidden>
 
+<div class="splash" id="splash"><div class="splash-title" id="splashTitle"></div><div class="splash-sub" id="splashSub"></div></div>
+<div class="toast" id="toast"></div>
+
+<script src="vendor/leaflet/leaflet.js"></script>
+<script src="vendor/anthropic.min.js"></script>
 <script src="js/data.js"></script>
+<script src="js/services.js"></script>
+<script src="js/sync.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

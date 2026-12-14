@@ -1,73 +1,100 @@
-// 景點情報資料庫（簡單版：台北）
-// cost = 每人預估花費 (NT$)，stay = 建議停留分鐘，heat = 熱門度 1~5（顯示成星星）
+// 九州景點情報資料庫
+// cost = 每人預估花費（日圓），stay = 建議停留分鐘，heat = 熱門度 1~5
+// 座標為大略位置，出發前請再以地圖確認
 const CATEGORIES = {
   landmark: { label: '地標', color: '#ffd23f', icon: '★' },
   food:     { label: '美食', color: '#ff5d8f', icon: '◆' },
   culture:  { label: '文化', color: '#4cc9f0', icon: '▲' },
   nature:   { label: '自然', color: '#57cc99', icon: '♣' },
   shop:     { label: '購物', color: '#c77dff', icon: '$' },
-  relax:    { label: '放鬆', color: '#f4a261', icon: '~' },
+  onsen:    { label: '溫泉', color: '#f4a261', icon: '♨' },
 };
 
+const AREAS = ['福岡', '北九州', '佐賀', '長崎', '熊本', '大分', '宮崎', '鹿兒島'];
+
 const DEFAULT_SPOTS = [
-  { id: 's101',  name: '台北101',       cat: 'landmark', lat: 25.0340, lng: 121.5645, stay: 90,  cost: 600, heat: 5, desc: '89 樓觀景台，俯瞰整座城市。' },
-  { id: 'sxs',   name: '象山步道',       cat: 'nature',   lat: 25.0273, lng: 121.5767, stay: 80,  cost: 0,   heat: 4, desc: '20 分鐘登頂，拍 101 夜景的最佳位置。' },
-  { id: 'sgf',   name: '國父紀念館',     cat: 'culture',  lat: 25.0400, lng: 121.5602, stay: 45,  cost: 0,   heat: 3, desc: '整點衛兵交接，廣場適合散步。' },
-  { id: 'ssy',   name: '松山文創園區',   cat: 'culture',  lat: 25.0437, lng: 121.5606, stay: 60,  cost: 100, heat: 3, desc: '老菸廠改建，展覽與設計小店。' },
-  { id: 'sxy',   name: '信義商圈',       cat: 'shop',     lat: 25.0365, lng: 121.5670, stay: 120, cost: 1500,heat: 4, desc: '百貨一條街，逛到腿軟。' },
-  { id: 'srh',   name: '饒河夜市',       cat: 'food',     lat: 25.0510, lng: 121.5775, stay: 90,  cost: 350, heat: 5, desc: '胡椒餅排隊名店，夜市入口的慈祐宮很好拍。' },
-  { id: 'szz',   name: '中正紀念堂',     cat: 'culture',  lat: 25.0350, lng: 121.5219, stay: 60,  cost: 0,   heat: 4, desc: '白色大牌樓與寬廣廣場。' },
-  { id: 'syk',   name: '永康街',         cat: 'food',     lat: 25.0330, lng: 121.5297, stay: 75,  cost: 400, heat: 4, desc: '小籠包、芒果冰、手搖飲聚集地。' },
-  { id: 'shs',   name: '華山1914',       cat: 'culture',  lat: 25.0441, lng: 121.5294, stay: 60,  cost: 150, heat: 3, desc: '酒廠變身文創基地，常有快閃展。' },
-  { id: 'stp',   name: '台北車站',       cat: 'landmark', lat: 25.0478, lng: 121.5170, stay: 20,  cost: 0,   heat: 2, desc: '交通樞紐，行程起點的好選擇。' },
-  { id: 'sxm',   name: '西門町',         cat: 'shop',     lat: 25.0421, lng: 121.5081, stay: 120, cost: 800, heat: 5, desc: '潮流、電影、街頭小吃，年輕人的地盤。' },
-  { id: 'slsh',  name: '龍山寺',         cat: 'culture',  lat: 25.0372, lng: 121.4999, stay: 40,  cost: 0,   heat: 4, desc: '百年古剎，香火鼎盛。' },
-  { id: 'snx',   name: '寧夏夜市',       cat: 'food',     lat: 25.0560, lng: 121.5154, stay: 80,  cost: 300, heat: 4, desc: '在地人愛去的小吃夜市。' },
-  { id: 'sddc',  name: '大稻埕碼頭',     cat: 'landmark', lat: 25.0562, lng: 121.5083, stay: 60,  cost: 100, heat: 4, desc: '河岸夕陽 + 貨櫃市集，傍晚必去。' },
-  { id: 'ssl',   name: '士林夜市',       cat: 'food',     lat: 25.0880, lng: 121.5241, stay: 100, cost: 400, heat: 5, desc: '台北最大夜市，豪大雞排的發源地。' },
-  { id: 'sys',   name: '圓山大飯店',     cat: 'landmark', lat: 25.0787, lng: 121.5263, stay: 45,  cost: 0,   heat: 3, desc: '宮殿式建築，還有神秘密道傳說。' },
-  { id: 'smlh',  name: '美麗華摩天輪',   cat: 'relax',    lat: 25.0833, lng: 121.5575, stay: 60,  cost: 200, heat: 3, desc: '晚上搭摩天輪看內湖夜景。' },
-  { id: 'sgg',   name: '故宮博物院',     cat: 'culture',  lat: 25.1024, lng: 121.5485, stay: 150, cost: 350, heat: 5, desc: '翠玉白菜與肉形石，鎮館之寶。' },
-  { id: 'sbt',   name: '北投溫泉',       cat: 'relax',    lat: 25.1366, lng: 121.5067, stay: 150, cost: 800, heat: 4, desc: '泡湯 + 地熱谷，放鬆一下。' },
-  { id: 'smk',   name: '貓空纜車',       cat: 'nature',   lat: 24.9682, lng: 121.5888, stay: 120, cost: 240, heat: 4, desc: '纜車上山喝茶看夜景。' },
+  // ---- 福岡 ----
+  { id: 'fk-hakata',  area: '福岡', name: '博多站',             ja: '博多駅',             cat: 'landmark', lat: 33.5902, lng: 130.4207, stay: 30,  cost: 0,    heat: 3, desc: '九州交通樞紐，新幹線與機場線都在這。' },
+  { id: 'fk-yatai',   area: '福岡', name: '中洲屋台',           ja: '中洲屋台',           cat: 'food',     lat: 33.5925, lng: 130.4047, stay: 90,  cost: 3000, heat: 5, desc: '河邊路邊攤，拉麵、關東煮、烤雞串配啤酒。' },
+  { id: 'fk-ichiran', area: '福岡', name: '一蘭拉麵 總本店',     ja: '一蘭 本社総本店',     cat: 'food',     lat: 33.5927, lng: 130.4057, stay: 45,  cost: 1200, heat: 4, desc: '豚骨拉麵代表，24 小時營業。' },
+  { id: 'fk-kushida', area: '福岡', name: '櫛田神社',           ja: '櫛田神社',           cat: 'culture',  lat: 33.5930, lng: 130.4106, stay: 30,  cost: 0,    heat: 3, desc: '博多總鎮守，祇園山笠的飾山常設展示。' },
+  { id: 'fk-canal',   area: '福岡', name: '博多運河城',         ja: 'キャナルシティ博多', cat: 'shop',     lat: 33.5897, lng: 130.4110, stay: 120, cost: 5000, heat: 4, desc: '運河貫穿的大型購物中心，有噴水秀。' },
+  { id: 'fk-tenjin',  area: '福岡', name: '天神商圈',           ja: '天神',               cat: 'shop',     lat: 33.5903, lng: 130.3990, stay: 150, cost: 8000, heat: 4, desc: '百貨、地下街、藥妝一次逛完。' },
+  { id: 'fk-yanagi',  area: '福岡', name: '柳橋連合市場',       ja: '柳橋連合市場',       cat: 'food',     lat: 33.5868, lng: 130.4045, stay: 60,  cost: 2000, heat: 3, desc: '博多的廚房，海鮮丼早午餐。' },
+  { id: 'fk-ohori',   area: '福岡', name: '大濠公園',           ja: '大濠公園',           cat: 'nature',   lat: 33.5862, lng: 130.3762, stay: 60,  cost: 0,    heat: 3, desc: '湖畔散步，旁邊就是福岡城跡。' },
+  { id: 'fk-tower',   area: '福岡', name: '福岡塔',             ja: '福岡タワー',         cat: 'landmark', lat: 33.5933, lng: 130.3515, stay: 60,  cost: 1000, heat: 4, desc: '海濱百道的 234m 地標，夜景很美。' },
+  { id: 'fk-dazaifu', area: '福岡', name: '太宰府天滿宮',       ja: '太宰府天満宮',       cat: 'culture',  lat: 33.5215, lng: 130.5349, stay: 120, cost: 1000, heat: 5, desc: '學問之神，參道上必吃梅枝餅。' },
+  { id: 'fk-itoshima',area: '福岡', name: '糸島 二見浦夫婦岩',  ja: '桜井二見ヶ浦',       cat: 'nature',   lat: 33.6406, lng: 130.1948, stay: 90,  cost: 0,    heat: 4, desc: '海中白色鳥居，夕陽名所，沿途有海景咖啡。' },
+  { id: 'fk-yanagawa',area: '福岡', name: '柳川遊船',           ja: '柳川川下り',         cat: 'nature',   lat: 33.1630, lng: 130.4060, stay: 120, cost: 1800, heat: 4, desc: '搭小船遊水鄉，再吃一份鰻魚蒸籠飯。' },
+  // ---- 北九州 ----
+  { id: 'kk-mojiko',  area: '北九州', name: '門司港懷舊區',     ja: '門司港レトロ',       cat: 'landmark', lat: 33.9450, lng: 130.9617, stay: 120, cost: 1500, heat: 4, desc: '大正浪漫建築群，必吃燒咖哩。' },
+  { id: 'kk-kokura',  area: '北九州', name: '小倉城',           ja: '小倉城',             cat: 'culture',  lat: 33.8845, lng: 130.8742, stay: 60,  cost: 350,  heat: 3, desc: '重建天守閣，旁邊有日式庭園。' },
+  { id: 'kk-tanga',   area: '北九州', name: '旦過市場',         ja: '旦過市場',           cat: 'food',     lat: 33.8829, lng: 130.8795, stay: 60,  cost: 1500, heat: 3, desc: '北九州的廚房，小吃與熟食。' },
+  { id: 'kk-kawachi', area: '北九州', name: '河內藤園',         ja: '河内藤園',           cat: 'nature',   lat: 33.8370, lng: 130.8070, stay: 90,  cost: 1500, heat: 4, desc: '紫藤花隧道（4–5 月）與楓葉季，需預約。' },
+  // ---- 佐賀 ----
+  { id: 'sg-takeo',   area: '佐賀', name: '武雄溫泉樓門',       ja: '武雄温泉楼門',       cat: 'onsen',    lat: 33.1946, lng: 130.0185, stay: 90,  cost: 800,  heat: 3, desc: '朱紅色龍宮城樓門，泡一下千年古湯。' },
+  { id: 'sg-library', area: '佐賀', name: '武雄市圖書館',       ja: '武雄市図書館',       cat: 'culture',  lat: 33.1957, lng: 130.0151, stay: 45,  cost: 500,  heat: 3, desc: '被稱為最美圖書館，附設咖啡。' },
+  { id: 'sg-ureshino',area: '佐賀', name: '嬉野溫泉',           ja: '嬉野温泉',           cat: 'onsen',    lat: 33.1003, lng: 129.9893, stay: 120, cost: 1500, heat: 4, desc: '日本三大美肌之湯，必吃溫泉湯豆腐。' },
+  { id: 'sg-yutoku',  area: '佐賀', name: '祐德稻荷神社',       ja: '祐徳稲荷神社',       cat: 'culture',  lat: 33.1131, lng: 130.1197, stay: 75,  cost: 300,  heat: 4, desc: '懸崖上的朱紅本殿，被稱為鎮西日光。' },
+  { id: 'sg-karatsu', area: '佐賀', name: '唐津城',             ja: '唐津城',             cat: 'culture',  lat: 33.4567, lng: 129.9765, stay: 60,  cost: 500,  heat: 3, desc: '海邊的舞鶴城，附近可吃呼子烏賊。' },
+  // ---- 長崎 ----
+  { id: 'ng-peace',   area: '長崎', name: '和平公園/原爆資料館', ja: '平和公園',           cat: 'culture',  lat: 32.7735, lng: 129.8636, stay: 90,  cost: 200,  heat: 4, desc: '和平祈念像與原爆資料館。' },
+  { id: 'ng-megane',  area: '長崎', name: '眼鏡橋',             ja: '眼鏡橋',             cat: 'landmark', lat: 32.7487, lng: 129.8803, stay: 30,  cost: 0,    heat: 3, desc: '倒影成眼鏡的石拱橋，找找愛心石。' },
+  { id: 'ng-china',   area: '長崎', name: '新地中華街',         ja: '長崎新地中華街',     cat: 'food',     lat: 32.7419, lng: 129.8761, stay: 60,  cost: 1500, heat: 3, desc: '角煮包、什錦燒賣、皿烏龍麵。' },
+  { id: 'ng-shikairo',area: '長崎', name: '四海樓',             ja: '四海樓',             cat: 'food',     lat: 32.7357, lng: 129.8707, stay: 60,  cost: 1500, heat: 4, desc: '長崎強棒麵的發源店。' },
+  { id: 'ng-glover',  area: '長崎', name: '哥拉巴園',           ja: 'グラバー園',         cat: 'culture',  lat: 32.7341, lng: 129.8695, stay: 90,  cost: 620,  heat: 4, desc: '山坡上的西洋古宅，俯瞰長崎港。' },
+  { id: 'ng-inasa',   area: '長崎', name: '稻佐山夜景',         ja: '稲佐山',             cat: 'landmark', lat: 32.7553, lng: 129.8478, stay: 90,  cost: 1250, heat: 5, desc: '世界新三大夜景，搭纜車上山。' },
+  { id: 'ng-gunkan',  area: '長崎', name: '軍艦島',             ja: '端島（軍艦島）',     cat: 'culture',  lat: 32.6278, lng: 129.7386, stay: 180, cost: 4500, heat: 4, desc: '廢墟島，需搭登島船團（看天候）。' },
+  { id: 'ng-htb',     area: '長崎', name: '豪斯登堡',           ja: 'ハウステンボス',     cat: 'landmark', lat: 33.0857, lng: 129.7880, stay: 300, cost: 7600, heat: 4, desc: '荷蘭風主題樂園，晚上燈光秀。' },
+  // ---- 熊本 ----
+  { id: 'km-castle',  area: '熊本', name: '熊本城',             ja: '熊本城',             cat: 'culture',  lat: 32.8063, lng: 130.7059, stay: 90,  cost: 800,  heat: 5, desc: '日本三大名城，地震後修復中可走特別步道。' },
+  { id: 'km-suizenji',area: '熊本', name: '水前寺成趣園',       ja: '水前寺成趣園',       cat: 'nature',   lat: 32.7909, lng: 130.7342, stay: 60,  cost: 400,  heat: 3, desc: '縮景東海道五十三次的回遊式庭園。' },
+  { id: 'km-shimotori',area:'熊本', name: '下通商店街',         ja: '下通アーケード',     cat: 'shop',     lat: 32.8019, lng: 130.7116, stay: 90,  cost: 3000, heat: 3, desc: '熊本熊廣場就在附近，晚上吃馬肉刺身。' },
+  { id: 'km-aso',     area: '熊本', name: '阿蘇火山口',         ja: '阿蘇山 中岳火口',    cat: 'nature',   lat: 32.8846, lng: 131.0850, stay: 90,  cost: 0,    heat: 5, desc: '活火山口近距離觀看，依火山情況開放。' },
+  { id: 'km-kusasen', area: '熊本', name: '草千里之濱',         ja: '草千里ヶ浜',         cat: 'nature',   lat: 32.8861, lng: 131.0581, stay: 60,  cost: 0,    heat: 4, desc: '火山口草原，可以騎馬。' },
+  { id: 'km-kurokawa',area: '熊本', name: '黑川溫泉',           ja: '黒川温泉',           cat: 'onsen',    lat: 33.0750, lng: 131.1387, stay: 180, cost: 1500, heat: 5, desc: '買入湯手形木牌，一次泡三家露天風呂。' },
+  // ---- 大分 ----
+  { id: 'ot-kinrin',  area: '大分', name: '由布院 金鱗湖',       ja: '金鱗湖',             cat: 'nature',   lat: 33.2667, lng: 131.3692, stay: 45,  cost: 0,    heat: 4, desc: '清晨湖面起霧最夢幻。' },
+  { id: 'ot-yunotsubo',area:'大分', name: '湯之坪街道',         ja: '湯の坪街道',         cat: 'shop',     lat: 33.2647, lng: 131.3628, stay: 120, cost: 3000, heat: 5, desc: '由布院的小店街，B-speak 蛋糕捲、可樂餅。' },
+  { id: 'ot-jigoku',  area: '大分', name: '別府地獄巡禮',       ja: '別府地獄めぐり',     cat: 'onsen',    lat: 33.3157, lng: 131.4719, stay: 150, cost: 2200, heat: 5, desc: '海地獄、血池地獄等七大地獄溫泉景觀。' },
+  { id: 'ot-mushi',   area: '大分', name: '地獄蒸工房 鐵輪',     ja: '地獄蒸し工房 鉄輪',  cat: 'food',     lat: 33.3172, lng: 131.4775, stay: 60,  cost: 1500, heat: 4, desc: '用溫泉蒸氣自己蒸海鮮蔬菜。' },
+  { id: 'ot-takegawara',area:'大分',name: '竹瓦溫泉',           ja: '竹瓦温泉',           cat: 'onsen',    lat: 33.2805, lng: 131.5039, stay: 60,  cost: 300,  heat: 3, desc: '明治時代的公共溫泉，可體驗砂湯。' },
+  // ---- 宮崎 ----
+  { id: 'mz-takachiho',area:'宮崎', name: '高千穗峽',           ja: '高千穂峡',           cat: 'nature',   lat: 32.7028, lng: 131.3006, stay: 120, cost: 4100, heat: 5, desc: '划小船看真名井瀑布，船要早點預約。' },
+  { id: 'mz-aoshima', area: '宮崎', name: '青島神社',           ja: '青島神社',           cat: 'culture',  lat: 31.8053, lng: 131.4744, stay: 60,  cost: 0,    heat: 4, desc: '被「鬼之洗衣板」岩石包圍的小島神社。' },
+  { id: 'mz-udo',     area: '宮崎', name: '鵜戶神宮',           ja: '鵜戸神宮',           cat: 'culture',  lat: 31.6497, lng: 131.4675, stay: 60,  cost: 0,    heat: 4, desc: '建在海蝕洞裡的神社，丟運玉許願。' },
+  // ---- 鹿兒島 ----
+  { id: 'kg-tenmonkan',area:'鹿兒島', name: '天文館',           ja: '天文館',             cat: 'food',     lat: 31.5911, lng: 130.5560, stay: 120, cost: 3000, heat: 4, desc: '黑豬肉涮涮鍋、白熊刨冰本店。' },
+  { id: 'kg-sengan',  area: '鹿兒島', name: '仙巖園',           ja: '仙巌園',             cat: 'culture',  lat: 31.6178, lng: 130.5764, stay: 90,  cost: 1600, heat: 4, desc: '島津家庭園，以櫻島為借景。' },
+  { id: 'kg-shiroyama',area:'鹿兒島', name: '城山展望台',       ja: '城山展望台',         cat: 'landmark', lat: 31.5975, lng: 130.5508, stay: 40,  cost: 0,    heat: 3, desc: '眺望櫻島與市區的最佳角度。' },
+  { id: 'kg-sakura',  area: '鹿兒島', name: '櫻島 湯之平展望所', ja: '湯之平展望所',       cat: 'nature',   lat: 31.5939, lng: 130.6380, stay: 90,  cost: 200,  heat: 5, desc: '搭 15 分鐘渡輪上活火山島。' },
+  { id: 'kg-ibusuki', area: '鹿兒島', name: '指宿砂蒸溫泉',     ja: '砂むし会館 砂楽',    cat: 'onsen',    lat: 31.2236, lng: 130.6449, stay: 90,  cost: 1500, heat: 4, desc: '躺在熱沙裡蒸 10 分鐘，全身暢快。' },
+  { id: 'kg-kirishima',area:'鹿兒島', name: '霧島神宮',         ja: '霧島神宮',           cat: 'culture',  lat: 31.8586, lng: 130.8714, stay: 60,  cost: 0,    heat: 3, desc: '朱紅社殿藏在森林中，附近有霧島溫泉鄉。' },
 ];
 
-// 地圖範圍（經緯度 → 地圖座標）
-const MAP_BOUNDS = { latMin: 24.955, latMax: 25.150, lngMin: 121.470, lngMax: 121.610 };
-// 每 1km = 100 單位
-const MAP_W = Math.round((MAP_BOUNDS.lngMax - MAP_BOUNDS.lngMin) * 111 * Math.cos(25 * Math.PI / 180) * 100);
-const MAP_H = Math.round((MAP_BOUNDS.latMax - MAP_BOUNDS.latMin) * 111 * 100);
+// 九州範圍（AI 推薦座標檢查與搜尋偏好用）
+const REGION = {
+  name: '九州',
+  center: [32.75, 130.75],
+  zoom: 8,
+  bounds: { south: 30.9, north: 34.3, west: 128.5, east: 132.2 },
+};
 
-// 河流（經緯度折線，示意用）
-const RIVERS = [
-  // 淡水河：西側由南往北
-  { w: 60, pts: [[25.005,121.470],[25.020,121.488],[25.035,121.496],[25.050,121.506],[25.065,121.508],[25.080,121.505],[25.100,121.495],[25.125,121.480],[25.150,121.470]] },
-  // 新店溪：南方匯入
-  { w: 45, pts: [[24.955,121.545],[24.975,121.540],[24.995,121.530],[25.010,121.515],[25.020,121.500],[25.030,121.494]] },
-  // 基隆河：東邊繞到北邊再匯入
-  { w: 40, pts: [[25.050,121.610],[25.058,121.590],[25.070,121.578],[25.078,121.562],[25.075,121.545],[25.073,121.532],[25.080,121.520],[25.090,121.512],[25.098,121.500]] },
-];
+// 支援幣別：rates 皆為「1 日圓 = ? 該幣別」，之後可連網更新
+const CURRENCIES = {
+  JPY: { label: '日圓', symbol: '¥',   digits: 0 },
+  TWD: { label: '台幣', symbol: 'NT$', digits: 0 },
+  USD: { label: '美元', symbol: 'US$', digits: 2 },
+  HKD: { label: '港幣', symbol: 'HK$', digits: 1 },
+  KRW: { label: '韓元', symbol: '₩',   digits: 0 },
+};
+const DEFAULT_RATES = { JPY: 1, TWD: 0.21, USD: 0.0066, HKD: 0.052, KRW: 9.2 };
 
-// 綠地（中心 + 半徑 km）
-const PARKS = [
-  { lat: 25.032, lng: 121.536, r: 0.45, name: '大安森林' },
-  { lat: 25.026, lng: 121.580, r: 0.7,  name: '四獸山' },
-  { lat: 24.972, lng: 121.585, r: 1.6,  name: '貓空山區' },
-  { lat: 25.125, lng: 121.545, r: 2.2,  name: '陽明山麓' },
-  { lat: 25.095, lng: 121.580, r: 1.2,  name: '內湖山區' },
-  { lat: 25.070, lng: 121.522, r: 0.35, name: '花博公園' },
-];
-
-// 區域標籤
-const DISTRICTS = [
-  { lat: 25.033, lng: 121.567, name: '信義' },
-  { lat: 25.027, lng: 121.543, name: '大安' },
-  { lat: 25.037, lng: 121.505, name: '萬華' },
-  { lat: 25.060, lng: 121.512, name: '大同' },
-  { lat: 25.062, lng: 121.540, name: '中山' },
-  { lat: 25.093, lng: 121.528, name: '士林' },
-  { lat: 25.132, lng: 121.500, name: '北投' },
-  { lat: 25.080, lng: 121.580, name: '內湖' },
-  { lat: 25.058, lng: 121.565, name: '松山' },
-  { lat: 24.990, lng: 121.565, name: '文山' },
-];
+const EXPENSE_TYPES = {
+  food:      '🍜 餐飲',
+  transport: '🚄 交通',
+  stay:      '🏨 住宿',
+  ticket:    '🎫 門票',
+  shopping:  '🛍 購物',
+  other:     '📦 其他',
+};
