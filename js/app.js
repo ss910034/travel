@@ -130,10 +130,25 @@ modal.addEventListener('click', e => {
 // ============ 地圖（Leaflet + 深色圖磚） ============
 const map = L.map('map', { zoomControl: true }).setView(REGION.center, REGION.zoom);
 map.zoomControl.setPosition('bottomright');
-L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-  subdomains: 'abcd', maxZoom: 19,
-  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
-}).addTo(map);
+// 底圖：預設用 OpenStreetMap 免金鑰圖磚，再用 CSS 濾鏡反轉成夜間霓虹風；
+// 有 CARTO 金鑰（只存在本機）就改用 CARTO Dark Matter
+const CARTO_KEY = 'neon-trip-carto-key';
+const OSM_ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
+let baseLayer = null;
+function setBaseLayer() {
+  if (baseLayer) map.removeLayer(baseLayer);
+  let key = '';
+  try { key = localStorage.getItem(CARTO_KEY) || ''; } catch (e) { /* 無法使用 localStorage */ }
+  const el = map.getContainer();
+  el.classList.toggle('tiles-carto', !!key);
+  el.classList.toggle('tiles-osm', !key);
+  baseLayer = key
+    ? L.tileLayer('https://basemaps.cartocdn.com/rastertiles/dark_all/{z}/{x}/{y}{r}.png?key=' + encodeURIComponent(key), {
+        maxZoom: 19, attribution: OSM_ATTR + ' &copy; <a href="https://carto.com/attributions">CARTO</a>' })
+    : L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: OSM_ATTR });
+  baseLayer.addTo(map);
+}
+setBaseLayer();
 const routeLayer = L.layerGroup().addTo(map);
 const markerLayer = L.layerGroup().addTo(map);
 const intelLayer = L.layerGroup().addTo(map);
@@ -831,6 +846,13 @@ function openSettings() {
       <button class="btn ghost danger-text" id="stReset">清空旅程</button>
     </div>
 
+    <h3>🗺 地圖</h3>
+    <form id="cartoForm" class="form">
+      <label>CARTO 金鑰（選填，只存在本機）
+        <span class="row"><input id="stCarto" type="password" autocomplete="off" placeholder="留空則使用 OpenStreetMap 夜間版" value="${esc(localStorage.getItem(CARTO_KEY) || '')}"><button class="btn ghost" type="submit">套用</button></span></label>
+    </form>
+    <p class="fineprint">預設底圖是 OpenStreetMap 調成夜間配色，不需要金鑰。想用 CARTO Dark Matter 的話，可以到 carto.com/basemaps/apikey 申請免費金鑰。</p>
+
     <h3>🤖 AI</h3>
     <div class="row"><span>API 金鑰：${hasKey ? '已設定（只存在本機）' : '未設定，第一次使用 AI 排行程時會詢問'}</span>
       ${hasKey ? '<button class="btn ghost" id="stForget">清除</button>' : ''}</div>
@@ -863,6 +885,13 @@ function openSettings() {
       const keepMembers = state.members;
       state = defaultShared(); state.members = keepMembers; local.activeDay = 0;
       save(); renderAll(); closeModal();
+    };
+    body.querySelector('#cartoForm').onsubmit = e => {
+      e.preventDefault();
+      const v = body.querySelector('#stCarto').value.trim();
+      if (v) localStorage.setItem(CARTO_KEY, v); else localStorage.removeItem(CARTO_KEY);
+      setBaseLayer();
+      toast(v ? '已改用 CARTO 底圖' : '已改用 OpenStreetMap 夜間底圖');
     };
     const forget = body.querySelector('#stForget');
     if (forget) forget.onclick = () => { localStorage.removeItem(AI_KEY); openSettings(); };

@@ -59,6 +59,7 @@
 - `js/services.js`：地點搜尋、區域掃描、匯率、AI 推薦
 - `js/sync.js`：Firebase 同步
 - `js/app.js`：主程式
+- 底圖預設是 OpenStreetMap 圖磚加上夜間濾鏡，不需要金鑰。想改用 CARTO Dark Matter，可以在 ⚙ 設定填入 CARTO 金鑰（2026 年起 CARTO 需要金鑰）
 - `vendor/`：Leaflet 地圖與 Anthropic SDK（已打包，不需要安裝）
 
 地圖資料來自 © OpenStreetMap 貢獻者，底圖由 © CARTO 提供。
