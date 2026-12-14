@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NEON TRIP · 城市任務旅行</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="hud-top">
+  <div class="logo"><span>NEON</span>TRIP</div>
+  <div class="hud-right">
+    <div class="wanted" id="wanted" title="行程強度：平均每天景點數"></div>
+    <div class="money" id="hudMoney">$0</div>
+    <div class="hud-sub" id="hudSub">已花費 · 預估 $0</div>
+  </div>
+</header>
+
+<main class="layout">
+  <section class="map-wrap" id="mapWrap">
+    <svg id="map" xmlns="http://www.w3.org/2000/svg"></svg>
+    <div class="map-tools">
+      <button id="zoomIn" title="放大">＋</button>
+      <button id="zoomOut" title="縮小">－</button>
+      <button id="zoomFit" title="重置">⌖</button>
+      <button id="markMode" title="在地圖上點一下，新增自訂地點">📍</button>
+    </div>
+    <div class="map-legend" id="legend"></div>
+    <div class="map-hint" id="mapHint" hidden>標記模式：點地圖新增自訂地點（再按 📍 取消）</div>
+  </section>
+
+  <aside class="panel">
+    <nav class="tabs">
+      <button class="tab active" data-tab="spots">情報</button>
+      <button class="tab" data-tab="plan">行程</button>
+      <button class="tab" data-tab="ledger">帳本</button>
+    </nav>
+
+    <!-- 情報：景點 -->
+    <div class="tab-body" id="tab-spots">
+      <div class="row">
+        <input id="spotSearch" placeholder="搜尋地點…">
+      </div>
+      <div class="chips" id="catFilter"></div>
+      <div class="list" id="spotList"></div>
+    </div>
+
+    <!-- 行程 -->
+    <div class="tab-body" id="tab-plan" hidden>
+      <div class="days" id="dayTabs"></div>
+      <div class="row">
+        <label>出發 <input type="time" id="dayStart"></label>
+        <button class="btn" id="optimize" title="依最近距離自動排序">自動排路線</button>
+        <button class="btn ghost" id="delDay" title="刪除這天">刪除此日</button>
+      </div>
+      <div class="list" id="planList"></div>
+      <div class="plan-summary" id="planSummary"></div>
+    </div>
+
+    <!-- 帳本 -->
+    <div class="tab-body" id="tab-ledger" hidden>
+      <h3>成員</h3>
+      <div class="chips" id="members"></div>
+      <div class="row">
+        <input id="newMember" placeholder="新增成員名字">
+        <button class="btn" id="addMember">加入</button>
+      </div>
+
+      <h3>記一筆</h3>
+      <form id="expenseForm" class="expense-form">
+        <input id="exTitle" placeholder="項目（例：士林夜市晚餐）" required>
+        <div class="row">
+          <input id="exAmount" type="number" min="1" step="1" placeholder="金額" required>
+          <select id="exPayer"></select>
+        </div>
+        <div class="split-label">分給：</div>
+        <div class="chips" id="exAmong"></div>
+        <button class="btn wide" type="submit">💵 入帳</button>
+      </form>
+
+      <h3>結算</h3>
+      <div id="balances"></div>
+      <div id="settle"></div>
+
+      <h3>明細</h3>
+      <div class="list" id="expenseList"></div>
+    </div>
+  </aside>
+</main>
+
+<div class="splash" id="splash"><div class="splash-title" id="splashTitle"></div><div class="splash-sub" id="splashSub"></div></div>
+
+<script src="js/data.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
