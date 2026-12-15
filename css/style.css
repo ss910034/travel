@@ -346,3 +346,33 @@ dialog p { line-height: 1.6; font-size: 14px; }
   .map-legend { display: none; }
   .map-hint { top: 70px; font-size: 12px; }
 }
+
+/* ---------- 彈性分帳 ---------- */
+.split-modes { display: flex; border: 2px solid #000; box-shadow: 3px 3px 0 #000; }
+.split-modes button {
+  flex: 1; border: 0; padding: 8px 4px; cursor: pointer; font: inherit; font-size: 13px; font-weight: 700;
+  background: #1a1e27; color: var(--muted);
+}
+.split-modes button + button { border-left: 2px solid #000; }
+.split-modes button.on { background: var(--money); color: #000; }
+.split-rows { display: flex; flex-direction: column; gap: 6px; }
+.part-row { display: grid; grid-template-columns: minmax(0, 1fr) 110px 90px; align-items: center; gap: 8px; color: var(--text); font-size: 14px; }
+.part-row input { padding: 6px 8px; }
+.part-row small { color: var(--muted); text-align: right; }
+.split-status { font-size: 13px; color: var(--muted); min-height: 18px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.split-status.ok { color: var(--money); }
+.split-status.err { color: var(--danger); }
+.form-btns { flex-wrap: nowrap; margin: 0; }
+.form-btns .btn.wide { flex: 1; width: auto; }
+.transfer { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.ex-item.settled { background: #0f1a14; border-left: 3px solid var(--money); }
+.ex-item.settled .amt { color: #9be8b4; }
+.ex-item.editing { outline: 2px solid var(--accent); }
+
+/* ---------- 分享 ---------- */
+.share-row { margin-top: 12px; }
+.share-row .btn { flex: 1; }
+.btn.line-btn { background: #06c755; color: #fff; text-shadow: 1px 1px 0 #000; text-align: center; }
+dialog textarea { font-size: 14px; line-height: 1.5; resize: vertical; margin-top: 8px; }
+label.check { flex-direction: row; align-items: center; gap: 8px; color: var(--text); font-size: 14px; }
+label.check input { width: auto; }

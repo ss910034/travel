@@ -71,6 +71,10 @@
       </div>
       <div class="list" id="planList"></div>
       <div class="plan-summary" id="planSummary"></div>
+      <div class="row share-row">
+        <button class="btn line-btn" id="shareDay">📤 分享今天行程</button>
+        <button class="btn ghost" id="shareTrip">📤 分享全部行程</button>
+      </div>
       <p class="fineprint">交通時間是依直線距離估算的，實際請以導航為準。</p>
     </div>
 
@@ -83,7 +87,7 @@
         <button class="btn" id="addMember">加入</button>
       </div>
 
-      <h3>記一筆</h3>
+      <h3 id="exHeading">記一筆</h3>
       <form id="expenseForm" class="expense-form">
         <input id="exTitle" placeholder="項目（例：中洲屋台）" required>
         <div class="row">
@@ -94,9 +98,19 @@
           <select id="exType"></select>
           <select id="exPayer"></select>
         </div>
-        <div class="split-label">分給：</div>
+        <div class="split-modes" id="exSplitMode">
+          <button type="button" data-split="equal" class="on">均分</button>
+          <button type="button" data-split="shares">按份數</button>
+          <button type="button" data-split="exact">指定金額</button>
+        </div>
+        <div class="split-label" id="exSplitHint">分給：</div>
         <div class="chips" id="exAmong"></div>
-        <button class="btn wide" type="submit">💵 入帳</button>
+        <div class="split-rows" id="exParts" hidden></div>
+        <div class="split-status" id="exSplitStatus"></div>
+        <div class="row form-btns">
+          <button class="btn wide" type="submit" id="exSubmit">💵 入帳</button>
+          <button class="btn ghost" type="button" id="exCancel" hidden>取消編輯</button>
+        </div>
       </form>
 
       <h3>匯率</h3>
@@ -113,6 +127,9 @@
       <h3>結算</h3>
       <div id="balances"></div>
       <div id="settle"></div>
+      <div class="row share-row">
+        <button class="btn line-btn" id="shareLedger">📤 分享結算</button>
+      </div>
 
       <h3>花費分類</h3>
       <div id="byType"></div>
