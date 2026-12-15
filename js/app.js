@@ -1071,6 +1071,48 @@ function setSyncStatus(s) {
   const el = document.getElementById('syncStatus');
   if (el) el.textContent = SYNC_TEXT[s];
   if (s === 'denied') toast('同步被拒絕：請檢查 Firebase 資料庫規則', true);
+  // 第一次連上某個房間時，提醒把邀請連結存到 LINE（這是資料遺失時找回旅程的唯一鑰匙）
+  if (s === 'online' && !linkSaved() && !reminderShown) {
+    reminderShown = true;
+    setTimeout(showLinkReminder, 600);
+  }
+}
+let reminderShown = false;
+const linkSaved = () => !!local.sync.room && local.sync.savedRoom === local.sync.room;
+function markLinkSaved() { local.sync.savedRoom = local.sync.room; saveLocal(); }
+function inviteText() {
+  return `🗾 ${state.title || '九州'} 旅程共享連結（NEON TRIP）\n點這個連結就能一起編輯行程和帳本；手機資料不見時，也能用它把整份旅程找回來：\n${shareLink()}`;
+}
+function showLinkReminder() {
+  if (!Sync.isOn()) return;
+  const text = inviteText();
+  openModal(`<h2>📌 先把邀請連結存起來</h2>
+    <p>同步已經連上了！這個邀請連結就是旅程的<b>鑰匙</b>：</p>
+    <ul class="tips">
+      <li>旅伴點它就能一起編輯行程和帳本</li>
+      <li>手機換新、瀏覽器資料被清掉時，點它就能把整份旅程找回來</li>
+    </ul>
+    <p>建議現在傳到旅伴的 LINE 群組，或傳給自己（LINE 的 Keep 筆記也可以）。</p>
+    <textarea readonly rows="4">${esc(text)}</textarea>
+    <div class="row end">
+      <button class="btn ghost" id="lrLater">稍後提醒</button>
+      <button class="btn ghost" id="lrCopy">複製</button>
+      ${navigator.share ? '<button class="btn ghost" id="lrNative">其他 App</button>' : ''}
+      <a class="btn line-btn" id="lrLine" target="_blank" rel="noopener" href="https://line.me/R/share?text=${encodeURIComponent(text)}">傳到 LINE</a>
+    </div>
+    <div class="row end"><button class="btn green" id="lrDone">✔ 我已經存好了</button></div>`, body => {
+    body.querySelector('#lrLater').onclick = () => { closeModal(); toast('下次開啟時會再提醒你'); };
+    body.querySelector('#lrLine').addEventListener('click', () => {
+      setTimeout(() => { const d = body.querySelector('#lrDone'); if (d) d.classList.add('pulse'); }, 300);
+    });
+    body.querySelector('#lrCopy').onclick = async () => {
+      try { await navigator.clipboard.writeText(text); } catch (e) { body.querySelector('textarea').select(); document.execCommand('copy'); }
+      toast('已複製，記得貼到 LINE 或備忘錄');
+    };
+    const nat = body.querySelector('#lrNative');
+    if (nat) nat.onclick = () => navigator.share({ text }).catch(() => {});
+    body.querySelector('#lrDone').onclick = () => { markLinkSaved(); closeModal(); toast('👍 已記下，之後不會再提醒'); renderHud(); };
+  });
 }
 function onRemote(data) {
   state = normalizeShared(data);
@@ -1079,7 +1121,8 @@ function onRemote(data) {
 }
 function startSync(dbUrl, room) {
   Sync.connect({ dbUrl, room, onRemote, onStatus: setSyncStatus, getLocal: shared });
-  local.sync = { dbUrl: dbUrl.trim().replace(/\/+$/, ''), room: room.trim(), on: true };
+  local.sync = { dbUrl: dbUrl.trim().replace(/\/+$/, ''), room: room.trim(), on: true, savedRoom: local.sync.savedRoom || '' };
+  reminderShown = false;
   saveLocal();
 }
 const randomRoom = () => 'trip-' + Array.from(crypto.getRandomValues(new Uint8Array(10)), b => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
@@ -1108,7 +1151,9 @@ function openSettings() {
         ${on ? '<button type="button" class="btn ghost" id="stOff">中斷</button>' : ''}
         <button class="btn" type="submit">${on ? '重新連線' : '連線'}</button>
       </div>
-      ${on ? `<div class="row"><input readonly id="stLink" value="${esc(shareLink())}"><button type="button" class="btn" id="stCopy">複製邀請連結</button></div>` : ''}
+      ${on ? `<div class="row"><input readonly id="stLink" value="${esc(shareLink())}"><button type="button" class="btn" id="stCopy">複製邀請連結</button></div>
+        <div class="row">${linkSaved() ? '<span class="ok-text">✔ 邀請連結已備份</span>' : '<span class="warn-text">⚠ 邀請連結還沒備份</span>'}<span class="grow"></span>
+          <button type="button" class="btn line-btn" id="stLine">傳到 LINE 備份</button></div>` : ''}
     </form>
 
     <h3>💾 資料</h3>
@@ -1139,6 +1184,8 @@ function openSettings() {
     };
     const off = body.querySelector('#stOff');
     if (off) off.onclick = () => { Sync.disconnect(); local.sync.on = false; saveLocal(); openSettings(); };
+    const stLine = body.querySelector('#stLine');
+    if (stLine) stLine.onclick = showLinkReminder;
     const copy = body.querySelector('#stCopy');
     if (copy) copy.onclick = async () => {
       try { await navigator.clipboard.writeText(shareLink()); toast('已複製邀請連結，傳給旅伴就能加入'); }
@@ -1209,7 +1256,8 @@ window.addEventListener('resize', () => map.invalidateSize());
   if (location.hash) history.replaceState(null, '', location.pathname + location.search);
   if (room && db) {
     if (confirm(`加入共享旅程「${room}」？\n加入後，這台裝置上的行程會改成共享旅程的內容。`)) {
-      try { startSync(db, room); toast('正在加入旅程…'); } catch (e) { toast(e.message, true); }
+      // 用邀請連結加入的人手上已經有連結，不必再提醒
+      try { startSync(db, room); markLinkSaved(); toast('正在加入旅程…'); } catch (e) { toast(e.message, true); }
     }
   } else if (local.sync.on && local.sync.dbUrl && local.sync.room) {
     try { startSync(local.sync.dbUrl, local.sync.room); } catch (e) { setSyncStatus('off'); }
