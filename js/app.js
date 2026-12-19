@@ -202,14 +202,17 @@ function drawMap() {
   intel.items.forEach((p, i) => {
     if (p.local) return; // 情報庫的地點本來就畫在地圖上
     const m = L.marker([p.lat, p.lng], { icon: markerIcon(p, { intel: true, label: z >= 13 }) });
-    m.bindPopup(`<b>${esc(p.name)}</b><br><small>${esc(p.address || p.ja || '')}</small><br><button class="btn small" data-intel-add="${i}">＋ 加入情報庫</button>`);
+    m.bindPopup(`<b>${esc(p.name)}</b><br><small>${esc(p.address || p.ja || '')}</small><br><div class="popup-btns"><button class="btn small ghost" data-intel-add="${i}">＋ 情報庫</button><button class="btn small" data-intel-day="${i}">＋ Day ${local.activeDay + 1}</button></div>`);
     m.addTo(intelLayer);
   });
 }
 map.on('zoomend', drawMap);
 map.on('popupopen', e => {
-  const b = e.popup.getElement().querySelector('[data-intel-add]');
+  const el = e.popup.getElement();
+  const b = el.querySelector('[data-intel-add]');
   if (b) b.onclick = () => { map.closePopup(); addIntel(+b.dataset.intelAdd); };
+  const d = el.querySelector('[data-intel-day]');
+  if (d) d.onclick = () => { map.closePopup(); addIntel(+d.dataset.intelDay, true); };
 });
 
 function fitView() {
@@ -277,16 +280,21 @@ function customSpotDialog(lat, lng) {
     };
   });
 }
-function addIntel(i) {
+// toDay = true：存進情報庫的同時，直接排進目前這天
+function addIntel(i, toDay = false) {
   const p = intel.items[i]; if (!p) return;
   if (p.local) { addStop(p.local); return; }
   const exists = allSpots().find(s => s.name === p.name || distKm(s, p) < 0.05);
-  if (exists) { toast(`「${exists.name}」已經在情報庫了`); focusSpot(exists.id, true); return; }
+  if (exists) {
+    if (toDay) { addStop(exists.id); return; }
+    toast(`「${exists.name}」已經在情報庫了`); focusSpot(exists.id, true); return;
+  }
   const spot = { id: 'c' + uid(), name: p.name.slice(0, 30), ja: p.ja || '', cat: p.cat, lat: p.lat, lng: p.lng,
     area: nearestArea(p.lat, p.lng), stay: 60, cost: 0, heat: 1,
     desc: p.address ? p.address.split(',').slice(0, 3).join(',') : 'OpenStreetMap 地點', custom: true };
   state.customSpots.push(spot);
   intel.items.splice(i, 1);
+  if (toDay) { renderIntel(); drawMap(); addStop(spot.id); toast(`已同時存進情報庫`); return; }
   save(); renderIntel(); renderAll();
   splash('情報入手', spot.name);
 }
@@ -322,7 +330,7 @@ function renderIntel() {
         <button class="icon-btn" data-intel-go="${i}" title="在地圖上看">👁</button>
         ${p.local
           ? `<button class="btn small" data-intel-add="${i}" title="加入目前這天的行程">＋ Day ${local.activeDay + 1}</button>`
-          : `<button class="btn small" data-intel-add="${i}" title="加入情報庫">＋</button>`}
+          : `<button class="btn small ghost" data-intel-add="${i}" title="只存進情報庫">＋ 庫</button><button class="btn small" data-intel-day="${i}" title="排進目前這天，並同時存進情報庫">＋ Day ${local.activeDay + 1}</button>`}
       </div>`).join('') : '<div class="empty">沒有找到結果。可以試試日文名稱，或把地圖移到那一帶後按 📡 掃描。</div>'}
     ${intel.note ? `<div class="fineprint intel-note">${esc(intel.note)}</div>` : ''}
   </div>`;
@@ -337,7 +345,9 @@ $('#intel').onclick = e => {
     return;
   }
   const add = e.target.closest('[data-intel-add]');
-  if (add) addIntel(+add.dataset.intelAdd);
+  if (add) { addIntel(+add.dataset.intelAdd); return; }
+  const toDay = e.target.closest('[data-intel-day]');
+  if (toDay) addIntel(+toDay.dataset.intelDay, true);
 };
 
 // ============ 情報庫清單 ============
@@ -510,7 +520,7 @@ function renderPlan() {
           <div class="sub">停留 <input type="number" min="5" step="5" value="${r.st.stay}" data-act="stay"> 分 · ${r.s.cost ? fmt(r.s.cost) + '/人' : '免費'}</div>
         </div>
         <div class="btns">
-          <div><button class="icon-btn" data-act="up" title="上移">▲</button><button class="icon-btn" data-act="down" title="下移">▼</button></div>
+          <div><button class="icon-btn" data-act="up" title="上移">▲</button><button class="icon-btn" data-act="down" title="下移">▼</button><button class="icon-btn" data-act="move" title="移到其他天">⇄</button></div>
           <div><button class="icon-btn" data-act="pay" title="記一筆帳">💰</button><button class="icon-btn danger" data-act="rm" title="移除">✕</button></div>
         </div>
       </div>`;
@@ -534,6 +544,7 @@ $('#planList').onclick = e => {
   if (act === 'up' && i > 0) [stops[i - 1], stops[i]] = [stops[i], stops[i - 1]];
   else if (act === 'down' && i < stops.length - 1) [stops[i + 1], stops[i]] = [stops[i], stops[i + 1]];
   else if (act === 'rm') stops.splice(i, 1);
+  else if (act === 'move') { openMoveStop(i); return; }
   else if (act === 'pay') {
     const s = spotById(stops[i].id);
     switchTab('ledger');
@@ -548,6 +559,32 @@ $('#planList').onclick = e => {
   } else return;
   save(); renderAll();
 };
+function openMoveStop(i) {
+  const from = local.activeDay;
+  const st = activeDay().stops[i]; const s = spotById(st.id);
+  const label = (d, k) => `Day ${k + 1}${dayDate(k) ? ' · ' + dayDate(k) : ''}${d.title ? ' · ' + d.title : ''}`;
+  openModal(`<h2>⇄ 移動「${esc(s.name)}」</h2>
+    <p class="fineprint">移到哪一天？（會排在那天的最後，可以再用 ▲▼ 調整順序）</p>
+    <div class="move-days">${state.days.map((d, k) => `
+      <button class="btn ${k === from ? 'ghost' : ''}" data-to="${k}" ${k === from ? 'disabled' : ''}>
+        ${esc(label(d, k))}<small>${k === from ? '目前這天' : `${d.stops.length} 站`}</small></button>`).join('')}
+      <button class="btn ghost" data-to="new">＋ 新增一天並移過去</button>
+    </div>
+    <label class="check"><input type="checkbox" id="moveFollow"> 移動後切換到那一天</label>
+    <div class="row end"><button class="btn ghost" data-close>取消</button></div>`, body => {
+    body.querySelectorAll('[data-to]').forEach(b => b.onclick = () => {
+      let to = b.dataset.to;
+      if (to === 'new') { state.days.push({ start: '09:00', title: '', stops: [] }); to = state.days.length - 1; } else to = +to;
+      const target = state.days[to];
+      if (target.stops.some(x => x.id === st.id)) { toast(`Day ${to + 1} 已經有「${s.name}」了`); return; }
+      state.days[from].stops.splice(state.days[from].stops.indexOf(st), 1);
+      target.stops.push(st);
+      if (body.querySelector('#moveFollow').checked) local.activeDay = to;
+      closeModal(); save(); renderAll();
+      splash('任務轉移', `${s.name} → Day ${to + 1}`);
+    });
+  });
+}
 $('#planList').onchange = e => {
   if (e.target.dataset.act !== 'stay') return;
   const stops = activeDay().stops.filter(st => spotById(st.id));
