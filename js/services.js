@@ -4,6 +4,7 @@ const Services = (() => {
 'use strict';
 
 const OSM_CAT = (tags) => {
+  if (tags.aeroway || tags.railway || tags.public_transport === 'station' || /空港|駅$/.test(tags.name || '')) return 'transport';
   if (tags.natural === 'hot_spring' || tags.amenity === 'public_bath' || /温泉|溫泉/.test(tags.name || '')) return 'onsen';
   if (tags.amenity === 'restaurant' || tags.amenity === 'cafe' || tags.amenity === 'marketplace') return 'food';
   if (tags.shop) return 'shop';
@@ -13,8 +14,20 @@ const OSM_CAT = (tags) => {
 };
 const pickName = (tags) => tags['name:zh-Hant'] || tags['name:zh_hant'] || tags['name:zh'] || tags.name || tags['name:en'];
 
+// ---- 繁體中文 → 日文用字 ----
+// OpenStreetMap 上的九州地名大多是日文（福岡空港、鹿児島中央駅），用中文寫法常常搜不到
+const KANJI = Object.fromEntries(('兒児 櫻桜 縣県 廣広 澤沢 濱浜 邊辺 鐵鉄 驛駅 圖図 學学 樂楽 區区 發発 會会 國国 藝芸 豐豊 齋斎 實実 寶宝 舊旧 氣気 戰戦 廳庁 總総 營営 鄉郷 獨独 歷歴 號号 灣湾 觀観 歐欧 雙双 亞亜 圍囲 醫医 榮栄 鹽塩 價価 嶽岳 對対 帶帯 瀧滝 單単 團団 晝昼 傳伝 燈灯 當当 德徳 讀読 賣売 佛仏 變変 萬万 滿満 藥薬 譯訳 餘余 與与 樣様 來来 覽覧 戀恋 勞労 檢検 處処 稱称 淺浅 錢銭 專専 續続 點点 轉転 證証 溫温 繩縄 黑黒 莊荘 參参 惠恵 雜雑 壽寿 收収 從従 澀渋 燒焼 乘乗 淨浄 狀状 讓譲 觸触 圓円 緣縁 驗験 險険 劍剣 黃黄 稻稲 麥麦 步歩 樓楼 齡齢 歲歳 爐炉 戶戸 硏研 舍舎 莖茎 晉晋 祕秘 擇択 澤沢 礦鉱 嶋島 邊辺 揚揚 濕湿 顯顕 寫写 鬪闘 曉暁 廢廃 據拠 鄰隣 隸隷 冰氷 賴頼 歡歓 權権 勸勧 齊斉 劑剤 濟済 碼碼').split(' ').map(p => [p[0], p[1]]));
+const TERMS = [
+  [/國際機場|国際機場|機場/g, '空港'], [/火車站|車站/g, '駅'], [/站(?=$|\s)/g, '駅'],
+  [/拉麵/g, 'ラーメン'], [/燒肉|烤肉/g, '焼肉'], [/福岡塔/g, '福岡タワー'], [/購物中心/g, 'モール'],
+];
+function toJapanese(q) {
+  let out = TERMS.reduce((t, [re, to]) => t.replace(re, to), q);
+  return [...out].map(c => KANJI[c] || c).join('');
+}
+
 // ---- 任意地點搜尋 ----
-async function searchPlace(q) {
+async function nominatim(q) {
   const b = REGION.bounds;
   const url = 'https://nominatim.openstreetmap.org/search?' + new URLSearchParams({
     q, format: 'jsonv2', limit: '8', countrycodes: 'jp', 'accept-language': 'zh-TW,ja,en',
@@ -31,6 +44,20 @@ async function searchPlace(q) {
       lat: +r.lat, lng: +r.lon,
       cat: OSM_CAT(tags),
     };
+  });
+}
+// 先用日文寫法搜，結果太少再用原文搜一次（Nominatim 規定每秒最多 1 次）
+async function searchPlace(q) {
+  const ja = toJapanese(q);
+  let rows = await nominatim(ja);
+  if (rows.length < 3 && ja !== q) {
+    await new Promise(r => setTimeout(r, 1100));
+    rows = rows.concat(await nominatim(q));
+  }
+  const seen = [];
+  return rows.filter(r => {
+    if (seen.some(x => Math.abs(x.lat - r.lat) < 0.002 && Math.abs(x.lng - r.lng) < 0.002)) return false;
+    seen.push(r); return true;
   });
 }
 
@@ -134,7 +161,8 @@ const SYSTEM_PROMPT = `你是熟悉九州的旅遊規劃師，替台灣旅客排
 - 優先從使用者提供的景點清單挑選（用 id 指定）。清單不夠時，可以在 new_spots 補充真實存在的地點，並給出準確的經緯度與日文原名；不確定的地點寧可不加。
 - 每天的停留點要考慮移動距離與交通（九州城市之間多靠 JR 或租車），同一天不要跨太遠，排序要順路。
 - 依使用者的節奏決定每天的站數：輕鬆 3–4 站、一般 4–5 站、緊湊 5–7 站。
-- 已經在行程裡的景點，除非使用者要求，不要重複安排。`;
+- 已經在行程裡的景點，除非使用者要求，不要重複安排。
+- 使用者提到抵達或離開的機場時，把該機場排在第一天開頭或最後一天結尾。`;
 
 async function aiPlan({ apiKey, days, startCity, pace, prefs, existingIds, month }) {
   if (typeof Anthropic === 'undefined') throw new Error('AI 套件沒有載入');
@@ -194,5 +222,5 @@ function validatePlan(plan) {
   return { summary: String(plan.summary || ''), days, newSpots };
 }
 
-return { searchPlace, scanArea, fetchRates, aiPlan, AI_MODEL };
+return { searchPlace, toJapanese, scanArea, fetchRates, aiPlan, AI_MODEL };
 })();

@@ -8,13 +8,14 @@ const CATEGORIES = {
   nature:   { label: '自然', color: '#57cc99', icon: '♣' },
   shop:     { label: '購物', color: '#c77dff', icon: '$' },
   onsen:    { label: '溫泉', color: '#f4a261', icon: '♨' },
+  transport:{ label: '交通', color: '#e6e8ee', icon: '✈' },
 };
 
 const AREAS = ['福岡', '北九州', '佐賀', '長崎', '熊本', '大分', '宮崎', '鹿兒島'];
 
 const DEFAULT_SPOTS = [
   // ---- 福岡 ----
-  { id: 'fk-hakata',  area: '福岡', name: '博多站',             ja: '博多駅',             cat: 'landmark', lat: 33.5902, lng: 130.4207, stay: 30,  cost: 0,    heat: 3, desc: '九州交通樞紐，新幹線與機場線都在這。' },
+  { id: 'fk-hakata',  area: '福岡', name: '博多站',             ja: '博多駅',             cat: 'transport', lat: 33.5902, lng: 130.4207, stay: 30,  cost: 0,    heat: 3, desc: '九州交通樞紐，新幹線與機場線都在這。' },
   { id: 'fk-yatai',   area: '福岡', name: '中洲屋台',           ja: '中洲屋台',           cat: 'food',     lat: 33.5925, lng: 130.4047, stay: 90,  cost: 3000, heat: 5, desc: '河邊路邊攤，拉麵、關東煮、烤雞串配啤酒。' },
   { id: 'fk-ichiran', area: '福岡', name: '一蘭拉麵 總本店',     ja: '一蘭 本社総本店',     cat: 'food',     lat: 33.5927, lng: 130.4057, stay: 45,  cost: 1200, heat: 4, desc: '豚骨拉麵代表，24 小時營業。' },
   { id: 'fk-kushida', area: '福岡', name: '櫛田神社',           ja: '櫛田神社',           cat: 'culture',  lat: 33.5930, lng: 130.4106, stay: 30,  cost: 0,    heat: 3, desc: '博多總鎮守，祇園山笠的飾山常設展示。' },
@@ -70,6 +71,24 @@ const DEFAULT_SPOTS = [
   { id: 'kg-sakura',  area: '鹿兒島', name: '櫻島 湯之平展望所', ja: '湯之平展望所',       cat: 'nature',   lat: 31.5939, lng: 130.6380, stay: 90,  cost: 200,  heat: 5, desc: '搭 15 分鐘渡輪上活火山島。' },
   { id: 'kg-ibusuki', area: '鹿兒島', name: '指宿砂蒸溫泉',     ja: '砂むし会館 砂楽',    cat: 'onsen',    lat: 31.2236, lng: 130.6449, stay: 90,  cost: 1500, heat: 4, desc: '躺在熱沙裡蒸 10 分鐘，全身暢快。' },
   { id: 'kg-kirishima',area:'鹿兒島', name: '霧島神宮',         ja: '霧島神宮',           cat: 'culture',  lat: 31.8586, lng: 130.8714, stay: 60,  cost: 0,    heat: 3, desc: '朱紅社殿藏在森林中，附近有霧島溫泉鄉。' },
+  // ---- 機場與主要車站（行程起點/終點） ----
+  { id: 'ap-fuk', area: '福岡',   name: '福岡機場',       ja: '福岡空港',         cat: 'transport', lat: 33.5859, lng: 130.4507, stay: 60, cost: 0, heat: 4, desc: '離博多站只要地鐵 5 分鐘；國際線航廈在另一側，有接駁巴士。' },
+  { id: 'ap-kkj', area: '北九州', name: '北九州機場',     ja: '北九州空港',       cat: 'transport', lat: 33.8459, lng: 131.0349, stay: 60, cost: 0, heat: 2, desc: '海上機場，搭巴士到小倉站約 35 分鐘。' },
+  { id: 'ap-hsg', area: '佐賀',   name: '佐賀機場',       ja: '九州佐賀国際空港', cat: 'transport', lat: 33.1497, lng: 130.3022, stay: 60, cost: 0, heat: 2, desc: '有台灣直飛航班，搭巴士到佐賀站約 35 分鐘。' },
+  { id: 'ap-ngs', area: '長崎',   name: '長崎機場',       ja: '長崎空港',         cat: 'transport', lat: 32.9169, lng: 129.9136, stay: 60, cost: 0, heat: 3, desc: '海上機場，搭巴士到長崎站約 45 分鐘。' },
+  { id: 'ap-kmj', area: '熊本',   name: '熊本機場',       ja: '阿蘇くまもと空港', cat: 'transport', lat: 32.8373, lng: 130.8551, stay: 60, cost: 0, heat: 3, desc: '有台灣直飛航班，往熊本市區或阿蘇都方便。' },
+  { id: 'ap-oit', area: '大分',   name: '大分機場',       ja: '大分空港',         cat: 'transport', lat: 33.4794, lng: 131.7370, stay: 60, cost: 0, heat: 2, desc: '搭巴士到別府約 45 分鐘。' },
+  { id: 'ap-kmi', area: '宮崎',   name: '宮崎機場',       ja: '宮崎ブーゲンビリア空港', cat: 'transport', lat: 31.8772, lng: 131.4486, stay: 60, cost: 0, heat: 2, desc: '離宮崎站搭 JR 約 10 分鐘。' },
+  { id: 'ap-koj', area: '鹿兒島', name: '鹿兒島機場',     ja: '鹿児島空港',       cat: 'transport', lat: 31.8034, lng: 130.7194, stay: 60, cost: 0, heat: 3, desc: '搭巴士到鹿兒島中央站約 40 分鐘。' },
+  { id: 'st-kokura',  area: '北九州', name: '小倉站',       ja: '小倉駅',       cat: 'transport', lat: 33.8866, lng: 130.8826, stay: 20, cost: 0, heat: 3, desc: '新幹線停靠站，北九州的玄關。' },
+  { id: 'st-saga',    area: '佐賀',   name: '佐賀站',       ja: '佐賀駅',       cat: 'transport', lat: 33.2643, lng: 130.2975, stay: 20, cost: 0, heat: 2, desc: '佐賀市中心車站。' },
+  { id: 'st-nagasaki',area: '長崎',   name: '長崎站',       ja: '長崎駅',       cat: 'transport', lat: 32.7524, lng: 129.8696, stay: 20, cost: 0, heat: 3, desc: '西九州新幹線終點，路面電車在站前。' },
+  { id: 'st-kumamoto',area: '熊本',   name: '熊本站',       ja: '熊本駅',       cat: 'transport', lat: 32.7898, lng: 130.6886, stay: 20, cost: 0, heat: 3, desc: '新幹線停靠站，搭市電到熊本城約 15 分鐘。' },
+  { id: 'st-oita',    area: '大分',   name: '大分站',       ja: '大分駅',       cat: 'transport', lat: 33.2333, lng: 131.6066, stay: 20, cost: 0, heat: 2, desc: '大分市中心車站。' },
+  { id: 'st-beppu',   area: '大分',   name: '別府站',       ja: '別府駅',       cat: 'transport', lat: 33.2789, lng: 131.5004, stay: 20, cost: 0, heat: 3, desc: '往地獄巡禮的巴士在這裡搭。' },
+  { id: 'st-yufuin',  area: '大分',   name: '由布院站',     ja: '由布院駅',     cat: 'transport', lat: 33.2627, lng: 131.3561, stay: 20, cost: 0, heat: 3, desc: '觀光列車「由布院之森」終點站。' },
+  { id: 'st-miyazaki',area: '宮崎',   name: '宮崎站',       ja: '宮崎駅',       cat: 'transport', lat: 31.9155, lng: 131.4320, stay: 20, cost: 0, heat: 2, desc: '宮崎市中心車站。' },
+  { id: 'st-kagoshima',area:'鹿兒島', name: '鹿兒島中央站', ja: '鹿児島中央駅', cat: 'transport', lat: 31.5838, lng: 130.5413, stay: 20, cost: 0, heat: 3, desc: '九州新幹線終點，站上有摩天輪。' },
 ];
 
 // 九州範圍（AI 推薦座標檢查與搜尋偏好用）

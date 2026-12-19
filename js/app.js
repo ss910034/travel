@@ -200,6 +200,7 @@ function drawMap() {
   });
 
   intel.items.forEach((p, i) => {
+    if (p.local) return; // 情報庫的地點本來就畫在地圖上
     const m = L.marker([p.lat, p.lng], { icon: markerIcon(p, { intel: true, label: z >= 13 }) });
     m.bindPopup(`<b>${esc(p.name)}</b><br><small>${esc(p.address || p.ja || '')}</small><br><button class="btn small" data-intel-add="${i}">＋ 加入情報庫</button>`);
     m.addTo(intelLayer);
@@ -278,6 +279,7 @@ function customSpotDialog(lat, lng) {
 }
 function addIntel(i) {
   const p = intel.items[i]; if (!p) return;
+  if (p.local) { addStop(p.local); return; }
   const exists = allSpots().find(s => s.name === p.name || distKm(s, p) < 0.05);
   if (exists) { toast(`「${exists.name}」已經在情報庫了`); focusSpot(exists.id, true); return; }
   const spot = { id: 'c' + uid(), name: p.name.slice(0, 30), ja: p.ja || '', cat: p.cat, lat: p.lat, lng: p.lng,
@@ -292,13 +294,20 @@ function addIntel(i) {
 $('#placeSearchForm').onsubmit = async e => {
   e.preventDefault();
   const q = $('#placeSearch').value.trim(); if (!q) return;
-  $('#intel').innerHTML = '<div class="empty">🔎 搜尋中…</div>';
-  try {
-    const items = await Services.searchPlace(q);
-    intel = { title: `🔎「${q}」搜尋結果`, items };
-    renderIntel(); drawMap();
-    if (items.length) map.fitBounds(items.map(p => [p.lat, p.lng]), { padding: [60, 60], maxZoom: 14 });
-  } catch (err) { $('#intel').innerHTML = ''; toast(err.message, true); }
+  // 先找自己的情報庫（中文、日文名稱都比對）
+  const keys = [...new Set([q, Services.toJapanese(q)].map(v => v.toLowerCase().replace(/\s+/g, '')))];
+  const found = allSpots().filter(s => keys.some(k => [s.name, s.ja].some(v => (v || '').toLowerCase().replace(/\s+/g, '').includes(k))))
+    .map(s => ({ local: s.id, name: s.name, ja: s.ja, cat: s.cat, lat: s.lat, lng: s.lng, address: s.area }));
+  intel = { title: `🔎「${q}」搜尋中…`, items: found };
+  renderIntel();
+  let remote = [], failed = '';
+  try { remote = await Services.searchPlace(q); } catch (err) { failed = err.message; }
+  // 跟情報庫重複的地點不再列出
+  remote = remote.filter(r => !allSpots().some(s => distKm(s, r) < 0.3 && (s.name === r.name || s.ja === r.name || distKm(s, r) < 0.08)));
+  const items = found.concat(remote);
+  intel = { title: `🔎「${q}」${items.length} 筆結果`, items, note: failed ? `OpenStreetMap 搜尋失敗：${failed}` : '' };
+  renderIntel(); drawMap();
+  if (items.length) map.fitBounds(items.map(p => [p.lat, p.lng]), { padding: [60, 60], maxZoom: 14 });
 };
 
 function renderIntel() {
@@ -307,17 +316,26 @@ function renderIntel() {
     <div class="intel-head"><span>${esc(intel.title)}</span><button class="icon-btn" data-intel-clear title="清除">✕</button></div>
     ${intel.items.length ? intel.items.map((p, i) => `
       <div class="intel-item">
-        <span class="dot" style="background:${CATEGORIES[p.cat].color}"></span>
-        <div class="grow"><div>${esc(p.name)}</div><div class="meta">${esc(CATEGORIES[p.cat].label)}${p.address ? ' · ' + esc(p.address.split(',').slice(0, 2).join(',')) : ''}</div></div>
+        <span class="dot" style="background:${(CATEGORIES[p.cat] || CATEGORIES.landmark).color}"></span>
+        <div class="grow"><div>${esc(p.name)}${p.local ? ' <span class="lib-tag">情報庫</span>' : ''}</div>
+          <div class="meta">${esc((CATEGORIES[p.cat] || CATEGORIES.landmark).label)}${p.ja && p.ja !== p.name ? ' · ' + esc(p.ja) : ''}${p.address ? ' · ' + esc(p.address.split(',').slice(0, 2).join(',')) : ''}</div></div>
         <button class="icon-btn" data-intel-go="${i}" title="在地圖上看">👁</button>
-        <button class="btn small" data-intel-add="${i}" title="加入情報庫">＋</button>
-      </div>`).join('') : '<div class="empty">沒有找到結果</div>'}
+        ${p.local
+          ? `<button class="btn small" data-intel-add="${i}" title="加入目前這天的行程">＋ Day ${local.activeDay + 1}</button>`
+          : `<button class="btn small" data-intel-add="${i}" title="加入情報庫">＋</button>`}
+      </div>`).join('') : '<div class="empty">沒有找到結果。可以試試日文名稱，或把地圖移到那一帶後按 📡 掃描。</div>'}
+    ${intel.note ? `<div class="fineprint intel-note">${esc(intel.note)}</div>` : ''}
   </div>`;
 }
 $('#intel').onclick = e => {
   if (e.target.closest('[data-intel-clear]')) { intel = { title: '', items: [] }; renderIntel(); drawMap(); return; }
   const go = e.target.closest('[data-intel-go]');
-  if (go) { const p = intel.items[+go.dataset.intelGo]; map.setView([p.lat, p.lng], Math.max(map.getZoom(), 15)); return; }
+  if (go) {
+    const p = intel.items[+go.dataset.intelGo];
+    if (p.local) { focusId = p.local; renderSpots(); drawMap(); }
+    map.setView([p.lat, p.lng], Math.max(map.getZoom(), 15));
+    return;
+  }
   const add = e.target.closest('[data-intel-add]');
   if (add) addIntel(+add.dataset.intelAdd);
 };

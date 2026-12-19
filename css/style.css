@@ -13,6 +13,8 @@
 
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
+html, body { -webkit-text-size-adjust: 100%; }
+button, a, .card, .chip, .tab { touch-action: manipulation; }
 body {
   background: var(--bg);
   color: var(--text);
@@ -332,6 +334,8 @@ dialog p { line-height: 1.6; font-size: 14px; }
 
 /* ---------- 手機 ---------- */
 @media (max-width: 800px) {
+  /* iPhone 點到小於 16px 的輸入框會自動放大頁面，手機上一律用 16px */
+  input, select, textarea, .stop .sub input, .part-row input { font-size: 16px; }
   body { overflow: auto; }
   .layout { flex-direction: column; height: auto; }
   .map-wrap { height: 55vh; flex: none; }
@@ -383,3 +387,5 @@ ul.tips { margin: 0 0 8px; padding-left: 20px; font-size: 14px; line-height: 1.7
 .warn-text { color: var(--accent); font-size: 13px; }
 .btn.pulse { animation: pulse 1s ease-in-out infinite; }
 @keyframes pulse { 50% { transform: scale(1.06); box-shadow: 0 0 14px var(--money); } }
+.lib-tag { font-size: 10px; background: var(--accent); color: #000; padding: 1px 5px; margin-left: 4px; font-weight: 700; }
+.intel-note { padding: 6px 8px; margin: 0; border-top: 1px solid var(--line); }
