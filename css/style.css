@@ -397,3 +397,13 @@ ul.tips { margin: 0 0 8px; padding-left: 20px; font-size: 14px; line-height: 1.7
 .move-days .btn:disabled { opacity: .5; cursor: default; }
 .intel-item .btn.small + .btn.small { margin-left: 4px; }
 .popup-btns { display: flex; gap: 6px; margin-top: 6px; }
+
+/* 拖曳排序 */
+.stop .handle { display: flex; flex-direction: column; align-items: center; gap: 2px; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; padding: 4px 0; }
+.stop .grip { color: var(--muted); font-size: 12px; line-height: 1; letter-spacing: -2px; }
+@media (pointer: fine) { .stop { cursor: grab; } .stop input, .stop button { cursor: auto; } }
+.stop.drag-src { opacity: .3; }
+.drag-ghost { position: fixed; z-index: 9999; pointer-events: none; margin: 0; box-shadow: 0 10px 30px rgba(0,0,0,.7), 0 0 0 2px var(--accent); transform: rotate(-1.5deg) scale(1.02); opacity: .95; }
+.drop-line { position: fixed; z-index: 9998; height: 4px; background: var(--accent); box-shadow: 0 0 10px var(--accent); pointer-events: none; display: none; }
+body.dragging, body.dragging * { cursor: grabbing !important; user-select: none; -webkit-user-select: none; }
+.day-btn.drop { outline: 3px solid var(--accent); transform: scale(1.08); }

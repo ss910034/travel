@@ -512,7 +512,7 @@ function renderPlan() {
       const c = CATEGORIES[r.s.cat] || CATEGORIES.landmark;
       return `${r.leg ? `<div class="leg">${r.leg.mode} 約 ${r.leg.min} 分 · ${r.leg.km.toFixed(1)} km <a href="${gmapDir(r.prev, r.s, r.leg.tm)}" target="_blank" rel="noopener">導航 ↗</a></div>` : ''}
       <div class="stop" style="--c:${c.color}" data-i="${i}">
-        <div class="num">${i + 1}</div>
+        <div class="handle" title="按住拖曳排序，拖到上方 DAY 可換天"><div class="num">${i + 1}</div><span class="grip">⋮⋮</span></div>
         <div>
           <div class="time">${fmtTime(r.arrive)} – ${fmtTime(r.leave)}</div>
           <div class="name">${esc(r.s.name)}</div>
@@ -559,6 +559,102 @@ $('#planList').onclick = e => {
   } else return;
   save(); renderAll();
 };
+// ============ 拖曳排序（手機按住編號拖；滑鼠可拖整張卡片；拖到 DAY 分頁可換天）============
+let drag = null;
+$('#planList').addEventListener('pointerdown', e => {
+  const card = e.target.closest('.stop'); if (!card || e.button > 0) return;
+  const onHandle = e.target.closest('.handle');
+  if (!onHandle && (e.pointerType !== 'mouse' || e.target.closest('button, input, a, select'))) return;
+  e.preventDefault();
+  drag = { card, from: +card.dataset.i, to: +card.dataset.i, day: null, x: e.clientX, y: e.clientY,
+    sx: e.clientX, sy: e.clientY, started: false, offY: e.clientY - card.getBoundingClientRect().top };
+  if (onHandle) beginDrag();
+  window.addEventListener('pointermove', dragMove);
+  window.addEventListener('pointerup', dragEnd);
+  window.addEventListener('pointercancel', dragCancel);
+});
+function beginDrag() {
+  const r = drag.card.getBoundingClientRect();
+  const ghost = drag.card.cloneNode(true);
+  ghost.classList.add('drag-ghost');
+  Object.assign(ghost.style, { width: r.width + 'px', left: r.left + 'px', top: r.top + 'px' });
+  document.body.appendChild(ghost);
+  const line = document.createElement('div'); line.className = 'drop-line'; document.body.appendChild(line);
+  drag.card.classList.add('drag-src');
+  document.body.classList.add('dragging');
+  Object.assign(drag, { ghost, line, started: true });
+  if (navigator.vibrate) navigator.vibrate(15);
+  const loop = () => {
+    if (!drag || !drag.started) return;
+    // 靠近畫面上下緣時自動捲動
+    const edge = 80, h = window.innerHeight;
+    const v = drag.y < edge ? -Math.ceil((edge - drag.y) / 6) : drag.y > h - edge ? Math.ceil((drag.y - h + edge) / 6) : 0;
+    if (v) { $('#tab-plan').scrollTop += v; window.scrollBy(0, v); }
+    dragTarget();
+    drag.raf = requestAnimationFrame(loop);
+  };
+  drag.raf = requestAnimationFrame(loop);
+}
+function dragMove(e) {
+  if (!drag) return;
+  drag.x = e.clientX; drag.y = e.clientY;
+  if (!drag.started) {
+    if (Math.hypot(drag.x - drag.sx, drag.y - drag.sy) < 6) return;
+    beginDrag();
+  }
+  e.preventDefault();
+  drag.ghost.style.top = (drag.y - drag.offY) + 'px';
+}
+function dragTarget() {
+  const { x, y, line } = drag;
+  document.querySelectorAll('.day-btn.drop').forEach(b => b.classList.remove('drop'));
+  const dayBtn = document.elementFromPoint(x, y)?.closest('.day-btn[data-day]');
+  if (dayBtn && +dayBtn.dataset.day !== local.activeDay) {
+    drag.day = +dayBtn.dataset.day; dayBtn.classList.add('drop'); line.style.display = 'none'; return;
+  }
+  drag.day = null;
+  const cards = [...$('#planList').querySelectorAll('.stop')];
+  let k = cards.findIndex(c => { const r = c.getBoundingClientRect(); return y < r.top + r.height / 2; });
+  if (k < 0) k = cards.length;
+  drag.to = k > drag.from ? k - 1 : k;
+  if (drag.to === drag.from) { line.style.display = 'none'; return; }
+  const lr = $('#planList').getBoundingClientRect();
+  const ly = k < cards.length ? cards[k].getBoundingClientRect().top - 5 : cards[cards.length - 1].getBoundingClientRect().bottom + 3;
+  Object.assign(line.style, { display: 'block', left: lr.left + 'px', width: lr.width + 'px', top: ly + 'px' });
+}
+function dragCleanup() {
+  window.removeEventListener('pointermove', dragMove);
+  window.removeEventListener('pointerup', dragEnd);
+  window.removeEventListener('pointercancel', dragCancel);
+  if (drag && drag.started) {
+    cancelAnimationFrame(drag.raf);
+    drag.ghost.remove(); drag.line.remove();
+    drag.card.classList.remove('drag-src');
+    document.body.classList.remove('dragging');
+    document.querySelectorAll('.day-btn.drop').forEach(b => b.classList.remove('drop'));
+  }
+  const d = drag; drag = null; return d;
+}
+function dragCancel() { dragCleanup(); }
+function dragEnd() {
+  const d = dragCleanup(); if (!d || !d.started) return;
+  const stops = activeDay().stops.filter(st => spotById(st.id));
+  activeDay().stops = stops;
+  const st = stops[d.from]; if (!st) return;
+  if (d.day !== null) {
+    const target = state.days[d.day];
+    const s = spotById(st.id);
+    if (target.stops.some(x => x.id === st.id)) { toast(`Day ${d.day + 1} 已經有「${s.name}」了`); return; }
+    stops.splice(d.from, 1); target.stops.push(st);
+    save(); renderAll();
+    splash('任務轉移', `${s.name} → Day ${d.day + 1}`);
+    return;
+  }
+  if (d.to === d.from) return;
+  stops.splice(d.from, 1); stops.splice(d.to, 0, st);
+  save(); renderAll();
+}
+
 function openMoveStop(i) {
   const from = local.activeDay;
   const st = activeDay().stops[i]; const s = spotById(st.id);
