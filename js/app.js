@@ -79,12 +79,24 @@ function distKm(a, b) {
   return 2 * R * Math.asin(Math.sqrt(h));
 }
 // 交通時間估算（九州版）：步行 / 市區交通 / 租車或一般列車 / 新幹線與特急
-function travel(a, b) {
+// 交通方式：est(km) 回傳估計分鐘（km 為直線距離，已含繞路係數）
+const MODES = {
+  walk:  { label: '🚶 步行',        tm: 'walking', est: km => Math.max(3, Math.round(km * 1.25 / 4.5 * 60)) },
+  train: { label: '🚇 電車/地鐵',   tm: 'transit', est: km => Math.round(12 + km * 1.25 / 35 * 60) },
+  bus:   { label: '🚌 巴士',        tm: 'transit', est: km => Math.round(10 + km * 1.3 / 25 * 60) },
+  car:   { label: '🚗 開車/租車',   tm: 'driving', est: km => Math.round(5 + km * 1.3 / (km < 20 ? 30 : 60) * 60) },
+  taxi:  { label: '🚕 計程車',      tm: 'driving', est: km => Math.round(5 + km * 1.3 / 30 * 60) },
+  rail:  { label: '🚄 新幹線/特急', tm: 'transit', est: km => Math.round(25 + km * 1.15 / 110 * 60) },
+  ferry: { label: '⛴ 渡輪',        tm: 'transit', est: km => Math.round(20 + km * 1.1 / 30 * 60) },
+};
+const autoMode = km => km < 1 ? 'walk' : km < 15 ? 'train' : km < 60 ? 'car' : 'rail';
+// st = 抵達這站的 stop 物件：st.mode 指定交通方式；st.min = { from: 上一站 id, v: 分鐘 } 是手動填的時間（換了上一站就不套用）
+function travel(a, b, st = {}) {
   const km = distKm(a, b);
-  if (km < 1) return { km, min: Math.max(3, Math.round(km / 4.5 * 60)), mode: '🚶 步行', tm: 'walking' };
-  if (km < 15) return { km, min: Math.round(10 + km / 20 * 60), mode: '🚇 市區交通', tm: 'transit' };
-  if (km < 60) return { km, min: Math.round(15 + km * 1.3 / 55 * 60), mode: '🚗 租車/列車', tm: 'driving' };
-  return { km, min: Math.round(30 + km / 110 * 60), mode: '🚄 新幹線/特急', tm: 'transit' };
+  const key = MODES[st.mode] ? st.mode : autoMode(km);
+  const m = MODES[key];
+  const manual = st.min && st.min.from === a.id && st.min.v > 0;
+  return { km, key, auto: !MODES[st.mode], manual, min: manual ? st.min.v : m.est(km), mode: m.label, tm: m.tm };
 }
 const toMin = t => { const [h, m] = (t || '09:00').split(':').map(Number); return h * 60 + m; };
 const fmtTime = m => { m = Math.round(m); const d = Math.floor(m / 1440); m %= 1440; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0') + (d ? ` (+${d})` : ''); };
@@ -446,7 +458,7 @@ function schedule(day) {
     let leg = null, prev = null;
     if (i > 0) {
       prev = spotById(day.stops[i - 1].id);
-      if (prev) { leg = travel(prev, s); t += leg.min; km += leg.km; }
+      if (prev) { leg = travel(prev, s, st); t += leg.min; km += leg.km; }
     }
     rows.push({ st, s, prev, leg, arrive: t, leave: t + st.stay });
     t += st.stay; cost += s.cost || 0;
@@ -510,7 +522,7 @@ function renderPlan() {
   } else {
     $('#planList').innerHTML = rows.map((r, i) => {
       const c = CATEGORIES[r.s.cat] || CATEGORIES.landmark;
-      return `${r.leg ? `<div class="leg">${r.leg.mode} 約 ${r.leg.min} 分 · ${r.leg.km.toFixed(1)} km <a href="${gmapDir(r.prev, r.s, r.leg.tm)}" target="_blank" rel="noopener">導航 ↗</a></div>` : ''}
+      return `${r.leg ? `<div class="leg"><button class="leg-mode ${r.leg.auto ? '' : 'set'}" data-leg="${i}" title="選擇交通方式">${r.leg.mode} ▾</button> ${r.leg.manual ? '✎ ' : '約 '}${r.leg.min} 分 · ${r.leg.km.toFixed(1)} km <a href="${gmapDir(r.prev, r.s, r.leg.tm)}" target="_blank" rel="noopener">導航 ↗</a></div>` : ''}
       <div class="stop" style="--c:${c.color}" data-i="${i}">
         <div class="handle" title="按住拖曳排序，拖到上方 DAY 可換天"><div class="num">${i + 1}</div><span class="grip">⋮⋮</span></div>
         <div>
@@ -653,6 +665,39 @@ function dragEnd() {
   if (d.to === d.from) return;
   stops.splice(d.from, 1); stops.splice(d.to, 0, st);
   save(); renderAll();
+}
+
+$('#planList').addEventListener('click', e => {
+  const b = e.target.closest('[data-leg]'); if (b) openLeg(+b.dataset.leg);
+});
+function openLeg(i) {
+  const stops = activeDay().stops.filter(st => spotById(st.id));
+  activeDay().stops = stops;
+  const st = stops[i], prev = spotById(stops[i - 1].id), s = spotById(st.id);
+  const km = distKm(prev, s);
+  const cur = travel(prev, s, st);
+  let pick = MODES[st.mode] ? st.mode : 'auto';
+  openModal(`<h2>🚦 交通方式</h2>
+    <p class="fineprint">${esc(prev.name)} → ${esc(s.name)} · 直線約 ${km.toFixed(1)} km</p>
+    <div class="mode-grid">
+      <button class="mode-btn" data-mode="auto">🤖 自動<small>${MODES[autoMode(km)].label.split(' ')[1]} · ${MODES[autoMode(km)].est(km)} 分</small></button>
+      ${Object.entries(MODES).map(([k, m]) => `<button class="mode-btn" data-mode="${k}">${m.label}<small>估 ${m.est(km)} 分</small></button>`).join('')}
+    </div>
+    <label>實際時間（分鐘，空白＝用估計值）
+      <input type="number" id="legMin" min="1" step="1" inputmode="numeric" placeholder="例如查完 Google 地圖填 35" value="${cur.manual ? cur.min : ''}"></label>
+    <label class="check"><input type="checkbox" id="legAll"> 這天所有路段都用這個交通方式</label>
+    <div class="row end"><button class="btn ghost" data-close>取消</button><button class="btn" id="legSave">確定</button></div>`, body => {
+    const mark = () => body.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === pick));
+    mark();
+    body.querySelector('.mode-grid').onclick = e => { const b = e.target.closest('[data-mode]'); if (b) { pick = b.dataset.mode; mark(); } };
+    body.querySelector('#legSave').onclick = () => {
+      const apply = x => { if (pick === 'auto') delete x.mode; else x.mode = pick; };
+      if (body.querySelector('#legAll').checked) stops.slice(1).forEach(apply); else apply(st);
+      const v = parseInt(body.querySelector('#legMin').value, 10);
+      if (v > 0) st.min = { from: prev.id, v }; else delete st.min;
+      closeModal(); save(); renderAll();
+    };
+  });
 }
 
 function openMoveStop(i) {
