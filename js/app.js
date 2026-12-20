@@ -86,14 +86,21 @@ const MODES = {
   bus:   { label: '🚌 巴士',        tm: 'transit', est: km => Math.round(10 + km * 1.3 / 25 * 60) },
   car:   { label: '🚗 開車/租車',   tm: 'driving', est: km => Math.round(5 + km * 1.3 / (km < 20 ? 30 : 60) * 60) },
   taxi:  { label: '🚕 計程車',      tm: 'driving', est: km => Math.round(5 + km * 1.3 / 30 * 60) },
-  rail:  { label: '🚄 新幹線/特急', tm: 'transit', est: km => Math.round(25 + km * 1.15 / 110 * 60) },
+  rail:  { label: '🚄 新幹線',      tm: 'transit', est: km => Math.round(15 + km * 1.1 / 170 * 60) },
+  express: { label: '🚃 JR 特急',   tm: 'transit', est: km => Math.round(12 + km * 1.25 / 75 * 60) },
   ferry: { label: '⛴ 渡輪',        tm: 'transit', est: km => Math.round(20 + km * 1.1 / 30 * 60) },
 };
-const autoMode = km => km < 1 ? 'walk' : km < 15 ? 'train' : km < 60 ? 'car' : 'rail';
+// 九州新幹線、西九州新幹線、山陽新幹線（小倉）的車站
+const SHINKANSEN = [[33.8866,130.8826],[33.5902,130.4207],[33.3720,130.5130],[33.3191,130.5098],[33.1966,130.4950],[33.0330,130.4610],
+  [32.9530,130.5640],[32.7898,130.6886],[32.4850,130.6020],[32.2120,130.4070],[32.0950,130.3590],[31.8160,130.3080],[31.5838,130.5413],
+  [33.1956,130.0193],[33.1104,130.0122],[32.9286,129.9585],[32.8434,130.0480],[32.7524,129.8696]];
+const nearShinkansen = p => SHINKANSEN.some(([lat, lng]) => distKm(p, { lat, lng }) < 3);
+const autoMode = (km, a, b) => km < 1 ? 'walk' : km < 15 ? 'train' : km < 40 ? 'car'
+  : a && b && nearShinkansen(a) && nearShinkansen(b) ? 'rail' : km < 60 ? 'car' : 'express';
 // st = 抵達這站的 stop 物件：st.mode 指定交通方式；st.min = { from: 上一站 id, v: 分鐘 } 是手動填的時間（換了上一站就不套用）
 function travel(a, b, st = {}) {
   const km = distKm(a, b);
-  const key = MODES[st.mode] ? st.mode : autoMode(km);
+  const key = MODES[st.mode] ? st.mode : autoMode(km, a, b);
   const m = MODES[key];
   const manual = st.min && st.min.from === a.id && st.min.v > 0;
   return { km, key, auto: !MODES[st.mode], manual, min: manual ? st.min.v : m.est(km), mode: m.label, tm: m.tm };
@@ -318,7 +325,10 @@ $('#placeSearchForm').onsubmit = async e => {
   const q = $('#placeSearch').value.trim(); if (!q) return;
   // 先找自己的情報庫（中文、日文名稱都比對）
   const keys = [...new Set([q, Services.toJapanese(q)].map(v => v.toLowerCase().replace(/\s+/g, '')))];
-  const found = allSpots().filter(s => keys.some(k => [s.name, s.ja, s.alias].some(v => (v || '').toLowerCase().replace(/\s+/g, '').includes(k))))
+  const norm = v => (v || '').toLowerCase().replace(/\s+/g, '');
+  // 名稱包含關鍵字，或關鍵字包含名稱（例如「一蘭之森糸島店」包含「一蘭の森」）
+  const hit = (k, v) => { v = norm(v); return v && (v.includes(k) || (v.length >= 3 && k.includes(v))); };
+  const found = allSpots().filter(s => keys.some(k => [s.name, s.ja, ...(s.alias || '').split(' ')].some(v => hit(k, v))))
     .map(s => ({ local: s.id, name: s.name, ja: s.ja, cat: s.cat, lat: s.lat, lng: s.lng, address: s.area }));
   intel = { title: `🔎「${q}」搜尋中…`, items: found };
   renderIntel();
@@ -531,7 +541,7 @@ function renderPlan() {
   } else {
     $('#planList').innerHTML = rows.map((r, i) => {
       const c = CATEGORIES[r.s.cat] || CATEGORIES.landmark;
-      return `${r.leg ? `<div class="leg"><button class="leg-mode ${r.leg.auto ? '' : 'set'}" data-leg="${i}" title="選擇交通方式">${r.leg.mode} ▾</button> ${r.leg.manual ? '✎ ' : '約 '}${r.leg.min} 分 · ${r.leg.km.toFixed(1)} km <a href="${gmapDir(r.prev, r.s, r.leg.tm)}" target="_blank" rel="noopener">導航 ↗</a></div>` : ''}
+      return `${r.leg ? `<div class="leg"><button class="leg-mode ${r.leg.auto ? '' : 'set'}" data-leg="${i}" title="選擇交通方式">${r.leg.mode} ▾</button> ${r.leg.manual ? '✎ ' : '約 '}${r.leg.min} 分 · ${r.leg.km.toFixed(1)} km${r.leg.km > 400 ? ' <b class="warn">⚠ 距離異常，可能是九州以外的同名地點</b>' : ''} <a href="${gmapDir(r.prev, r.s, r.leg.tm)}" target="_blank" rel="noopener">導航 ↗</a></div>` : ''}
       <div class="stop" style="--c:${c.color}" data-i="${i}">
         <div class="handle" title="按住拖曳排序，拖到上方 DAY 可換天"><div class="num">${i + 1}</div><span class="grip">⋮⋮</span></div>
         <div>
@@ -689,7 +699,7 @@ function openLeg(i) {
   openModal(`<h2>🚦 交通方式</h2>
     <p class="fineprint">${esc(prev.name)} → ${esc(s.name)} · 直線約 ${km.toFixed(1)} km</p>
     <div class="mode-grid">
-      <button class="mode-btn" data-mode="auto">🤖 自動<small>${MODES[autoMode(km)].label.split(' ')[1]} · ${MODES[autoMode(km)].est(km)} 分</small></button>
+      <button class="mode-btn" data-mode="auto">🤖 自動<small>${MODES[autoMode(km, prev, s)].label.replace(/^\S+ /, '')} · ${MODES[autoMode(km, prev, s)].est(km)} 分</small></button>
       ${Object.entries(MODES).map(([k, m]) => `<button class="mode-btn" data-mode="${k}">${m.label}<small>估 ${m.est(km)} 分</small></button>`).join('')}
     </div>
     <label>實際時間（分鐘，空白＝用估計值）

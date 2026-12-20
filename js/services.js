@@ -21,11 +21,13 @@ const KANJI = Object.fromEntries(('兒児 櫻桜 縣県 廣広 澤沢 濱浜 邊
 const ALIASES = [
   [/熊本熊(廣場|広場|辦公室|部長室)/g, 'くまモンスクエア'], [/熊本熊(公園|港八代|港)|港八代/g, 'くまモンポート八代'],
   [/熊本熊/g, 'くまモン'], [/豪斯登堡/g, 'ハウステンボス'], [/海洋巨蛋|福岡巨蛋/g, 'みずほPayPayドーム'],
-  [/運河城/g, 'キャナルシティ博多'], [/天空之城/g, '竹田城'], [/海地獄/g, '海地獄'], [/九重夢大吊橋/g, '九重夢大吊橋'],
+  [/運河城/g, 'キャナルシティ博多'], [/福岡(火)?車?站/g, '博多駅'],
+  [/北九州\s*(outlet|outlets|暢貨中心|奧特萊斯|アウトレット)/gi, 'ジアウトレット北九州'], [/鳥栖\s*(outlet|outlets|暢貨中心|奧特萊斯)/gi, '鳥栖プレミアム・アウトレット'],
+  [/outlets?|暢貨中心|奧特萊斯/gi, 'アウトレット'], [/一蘭之森/g, '一蘭の森'], [/天空之城/g, '竹田城'], [/海地獄/g, '海地獄'], [/九重夢大吊橋/g, '九重夢大吊橋'],
 ];
 const TERMS = [
   [/國際機場|国際機場|機場/g, '空港'], [/火車站|車站/g, '駅'], [/站(?=$|\s)/g, '駅'],
-  [/拉麵/g, 'ラーメン'], [/燒肉|烤肉/g, '焼肉'], [/福岡塔/g, '福岡タワー'], [/購物中心/g, 'モール'],
+  [/拉麵/g, 'ラーメン'], [/之/g, 'の'], [/燒肉|烤肉/g, '焼肉'], [/福岡塔/g, '福岡タワー'], [/購物中心/g, 'モール'],
 ];
 function toJapanese(q) {
   let out = ALIASES.concat(TERMS).reduce((t, [re, to]) => t.replace(re, to), q);
@@ -37,7 +39,7 @@ async function nominatim(q) {
   const b = REGION.bounds;
   const url = 'https://nominatim.openstreetmap.org/search?' + new URLSearchParams({
     q, format: 'jsonv2', limit: '8', countrycodes: 'jp', 'accept-language': 'zh-TW,ja,en',
-    viewbox: `${b.west},${b.north},${b.east},${b.south}`, extratags: '1', namedetails: '1',
+    viewbox: `${b.west},${b.north},${b.east},${b.south}`, bounded: '1', extratags: '1', namedetails: '1',
   });
   const res = await fetch(url, { headers: { Accept: 'application/json' } });
   if (!res.ok) throw new Error('地點搜尋失敗（' + res.status + '）');
@@ -54,9 +56,14 @@ async function nominatim(q) {
 }
 // 先用日文寫法搜，結果太少再用原文搜一次（Nominatim 規定每秒最多 1 次）
 const pause = () => new Promise(r => setTimeout(r, 1100)); // Nominatim 限制每秒 1 次
+// 只留九州範圍內的結果（日本有很多同名地點，例如富山也有「福岡駅」）
+const inRegion = r => { const b = REGION.bounds; return r.lat >= b.south && r.lat <= b.north && r.lng >= b.west && r.lng <= b.east; };
 async function searchPlace(q, { apiKey } = {}) {
   const ja = toJapanese(q);
   let rows = await nominatim(ja), aiNames = [];
+  // 「一蘭の森糸島店」這種帶分店名的，去掉「○○店」再找一次
+  const trimmed = ja.replace(/\s*(本店|分店|[^\s]{1,4}店)$/, '');
+  if (!rows.length && trimmed !== ja && trimmed.length >= 2) { await pause(); rows = await nominatim(trimmed); }
   if (!rows.length && apiKey) {
     aiNames = (await aiPlaceNames(apiKey, q).catch(() => [])).filter(n => n !== ja);
     for (const n of aiNames) { await pause(); rows = rows.concat(await nominatim(n)); if (rows.length >= 3) break; }
@@ -66,7 +73,7 @@ async function searchPlace(q, { apiKey } = {}) {
     rows = rows.concat(await nominatim(q));
   }
   const seen = [];
-  const items = rows.filter(r => {
+  const items = rows.filter(inRegion).filter(r => {
     if (seen.some(x => Math.abs(x.lat - r.lat) < 0.002 && Math.abs(x.lng - r.lng) < 0.002)) return false;
     seen.push(r); return true;
   });
