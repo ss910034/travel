@@ -100,8 +100,10 @@ function travel(a, b, st = {}) {
 }
 const toMin = t => { const [h, m] = (t || '09:00').split(':').map(Number); return h * 60 + m; };
 const fmtTime = m => { m = Math.round(m); const d = Math.floor(m / 1440); m %= 1440; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0') + (d ? ` (+${d})` : ''); };
-const gmapLink = s => `https://www.google.com/maps/search/?api=1&query=${s.lat.toFixed(5)},${s.lng.toFixed(5)}`;
-const gmapDir = (a, b, tm) => `https://www.google.com/maps/dir/?api=1&origin=${a.lat},${a.lng}&destination=${b.lat},${b.lng}&travelmode=${tm}`;
+// gq：座標只是概略的地點，Google 地圖改用名稱搜尋
+const gmapPlace = s => s.gq ? encodeURIComponent(s.gq) : `${s.lat.toFixed(5)},${s.lng.toFixed(5)}`;
+const gmapLink = s => `https://www.google.com/maps/search/?api=1&query=${gmapPlace(s)}`;
+const gmapDir = (a, b, tm) => `https://www.google.com/maps/dir/?api=1&origin=${gmapPlace(a)}&destination=${gmapPlace(b)}&travelmode=${tm}`;
 function dayDate(i) {
   if (!state.startDate) return '';
   const d = new Date(state.startDate + 'T00:00:00');
@@ -316,16 +318,22 @@ $('#placeSearchForm').onsubmit = async e => {
   const q = $('#placeSearch').value.trim(); if (!q) return;
   // 先找自己的情報庫（中文、日文名稱都比對）
   const keys = [...new Set([q, Services.toJapanese(q)].map(v => v.toLowerCase().replace(/\s+/g, '')))];
-  const found = allSpots().filter(s => keys.some(k => [s.name, s.ja].some(v => (v || '').toLowerCase().replace(/\s+/g, '').includes(k))))
+  const found = allSpots().filter(s => keys.some(k => [s.name, s.ja, s.alias].some(v => (v || '').toLowerCase().replace(/\s+/g, '').includes(k))))
     .map(s => ({ local: s.id, name: s.name, ja: s.ja, cat: s.cat, lat: s.lat, lng: s.lng, address: s.area }));
   intel = { title: `🔎「${q}」搜尋中…`, items: found };
   renderIntel();
-  let remote = [], failed = '';
-  try { remote = await Services.searchPlace(q); } catch (err) { failed = err.message; }
+  let remote = [], failed = '', aiNames = [];
+  const apiKey = found.length ? '' : (localStorage.getItem(AI_KEY) || '');
+  if (apiKey) { intel.title = `🔎「${q}」搜尋中…（找不到時會請 AI 翻成日文名稱）`; renderIntel(); }
+  try { ({ items: remote, aiNames } = await Services.searchPlace(q, { apiKey })); } catch (err) { failed = err.message; }
   // 跟情報庫重複的地點不再列出
   remote = remote.filter(r => !allSpots().some(s => distKm(s, r) < 0.3 && (s.name === r.name || s.ja === r.name || distKm(s, r) < 0.08)));
   const items = found.concat(remote);
-  intel = { title: `🔎「${q}」${items.length} 筆結果`, items, note: failed ? `OpenStreetMap 搜尋失敗：${failed}` : '' };
+  const notes = [];
+  if (failed) notes.push(`OpenStreetMap 搜尋失敗：${failed}`);
+  if (aiNames.length) notes.push(`🤖 AI 翻成日文名稱：${aiNames.join('、')}`);
+  if (!items.length && !failed && !apiKey && !localStorage.getItem(AI_KEY)) notes.push('💡 在設定填入 Claude API 金鑰後，搜不到時會自動請 AI 翻成日文正式名稱再找。');
+  intel = { title: `🔎「${q}」${items.length} 筆結果`, items, q, note: notes.join('\n') };
   renderIntel(); drawMap();
   if (items.length) map.fitBounds(items.map(p => [p.lat, p.lng]), { padding: [60, 60], maxZoom: 14 });
 };
@@ -343,7 +351,8 @@ function renderIntel() {
         ${p.local
           ? `<button class="btn small" data-intel-add="${i}" title="加入目前這天的行程">＋ Day ${local.activeDay + 1}</button>`
           : `<button class="btn small ghost" data-intel-add="${i}" title="只存進情報庫">＋ 庫</button><button class="btn small" data-intel-day="${i}" title="排進目前這天，並同時存進情報庫">＋ Day ${local.activeDay + 1}</button>`}
-      </div>`).join('') : '<div class="empty">沒有找到結果。可以試試日文名稱，或把地圖移到那一帶後按 📡 掃描。</div>'}
+      </div>`).join('') : `<div class="empty">沒有找到結果。OpenStreetMap 只認日文名稱，可以試試日文名，或把地圖移到那一帶按 📡 掃描。<br>
+        也可以 <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(intel.q || '')}" target="_blank" rel="noopener">在 Google 地圖查 ↗</a>，找到位置後用 📍 在地圖上點一下自己加。</div>`}
     ${intel.note ? `<div class="fineprint intel-note">${esc(intel.note)}</div>` : ''}
   </div>`;
 }

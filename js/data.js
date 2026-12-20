@@ -51,6 +51,8 @@ const DEFAULT_SPOTS = [
   { id: 'km-castle',  area: '熊本', name: '熊本城',             ja: '熊本城',             cat: 'culture',  lat: 32.8063, lng: 130.7059, stay: 90,  cost: 800,  heat: 5, desc: '日本三大名城，地震後修復中可走特別步道。' },
   { id: 'km-suizenji',area: '熊本', name: '水前寺成趣園',       ja: '水前寺成趣園',       cat: 'nature',   lat: 32.7909, lng: 130.7342, stay: 60,  cost: 400,  heat: 3, desc: '縮景東海道五十三次的回遊式庭園。' },
   { id: 'km-shimotori',area:'熊本', name: '下通商店街',         ja: '下通アーケード',     cat: 'shop',     lat: 32.8019, lng: 130.7116, stay: 90,  cost: 3000, heat: 3, desc: '熊本熊廣場就在附近，晚上吃馬肉刺身。' },
+  { id: 'km-kumamon',  area: '熊本', name: '熊本熊廣場',         ja: 'くまモンスクエア',   cat: 'landmark', lat: 32.8030, lng: 130.7117, stay: 45,  cost: 0,    heat: 4, gq: 'くまモンスクエア 熊本', desc: '熊本熊的辦公室，有部長室與表演時段，免費入場。', alias: '熊本熊 くまもん kumamon' },
+  { id: 'km-kumaport', area: '熊本', name: '熊本熊港八代（熊本熊公園）', ja: 'くまモンポート八代', cat: 'landmark', lat: 32.5200, lng: 130.5560, stay: 60, cost: 0, heat: 3, gq: 'くまモンポート八代', desc: '八代港郵輪碼頭旁的くまモンパーク，有 84 隻熊本熊像。位置為概略，導航用名稱搜尋。', alias: '熊本熊公園 港八代 八代港 くまモンパーク kumamon port' },
   { id: 'km-aso',     area: '熊本', name: '阿蘇火山口',         ja: '阿蘇山 中岳火口',    cat: 'nature',   lat: 32.8846, lng: 131.0850, stay: 90,  cost: 0,    heat: 5, desc: '活火山口近距離觀看，依火山情況開放。' },
   { id: 'km-kusasen', area: '熊本', name: '草千里之濱',         ja: '草千里ヶ浜',         cat: 'nature',   lat: 32.8861, lng: 131.0581, stay: 60,  cost: 0,    heat: 4, desc: '火山口草原，可以騎馬。' },
   { id: 'km-kurokawa',area: '熊本', name: '黑川溫泉',           ja: '黒川温泉',           cat: 'onsen',    lat: 33.0750, lng: 131.1387, stay: 180, cost: 1500, heat: 5, desc: '買入湯手形木牌，一次泡三家露天風呂。' },

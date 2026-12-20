@@ -17,12 +17,18 @@ const pickName = (tags) => tags['name:zh-Hant'] || tags['name:zh_hant'] || tags[
 // ---- 繁體中文 → 日文用字 ----
 // OpenStreetMap 上的九州地名大多是日文（福岡空港、鹿児島中央駅），用中文寫法常常搜不到
 const KANJI = Object.fromEntries(('兒児 櫻桜 縣県 廣広 澤沢 濱浜 邊辺 鐵鉄 驛駅 圖図 學学 樂楽 區区 發発 會会 國国 藝芸 豐豊 齋斎 實実 寶宝 舊旧 氣気 戰戦 廳庁 總総 營営 鄉郷 獨独 歷歴 號号 灣湾 觀観 歐欧 雙双 亞亜 圍囲 醫医 榮栄 鹽塩 價価 嶽岳 對対 帶帯 瀧滝 單単 團団 晝昼 傳伝 燈灯 當当 德徳 讀読 賣売 佛仏 變変 萬万 滿満 藥薬 譯訳 餘余 與与 樣様 來来 覽覧 戀恋 勞労 檢検 處処 稱称 淺浅 錢銭 專専 續続 點点 轉転 證証 溫温 繩縄 黑黒 莊荘 參参 惠恵 雜雑 壽寿 收収 從従 澀渋 燒焼 乘乗 淨浄 狀状 讓譲 觸触 圓円 緣縁 驗験 險険 劍剣 黃黄 稻稲 麥麦 步歩 樓楼 齡齢 歲歳 爐炉 戶戸 硏研 舍舎 莖茎 晉晋 祕秘 擇択 澤沢 礦鉱 嶋島 邊辺 揚揚 濕湿 顯顕 寫写 鬪闘 曉暁 廢廃 據拠 鄰隣 隸隷 冰氷 賴頼 歡歓 權権 勸勧 齊斉 劑剤 濟済 碼碼').split(' ').map(p => [p[0], p[1]]));
+// 中文俗稱 → 日文正式名稱（OSM 只有日文名，這些名字差太多，字面轉換不出來）
+const ALIASES = [
+  [/熊本熊(廣場|広場|辦公室|部長室)/g, 'くまモンスクエア'], [/熊本熊(公園|港八代|港)|港八代/g, 'くまモンポート八代'],
+  [/熊本熊/g, 'くまモン'], [/豪斯登堡/g, 'ハウステンボス'], [/海洋巨蛋|福岡巨蛋/g, 'みずほPayPayドーム'],
+  [/運河城/g, 'キャナルシティ博多'], [/天空之城/g, '竹田城'], [/海地獄/g, '海地獄'], [/九重夢大吊橋/g, '九重夢大吊橋'],
+];
 const TERMS = [
   [/國際機場|国際機場|機場/g, '空港'], [/火車站|車站/g, '駅'], [/站(?=$|\s)/g, '駅'],
   [/拉麵/g, 'ラーメン'], [/燒肉|烤肉/g, '焼肉'], [/福岡塔/g, '福岡タワー'], [/購物中心/g, 'モール'],
 ];
 function toJapanese(q) {
-  let out = TERMS.reduce((t, [re, to]) => t.replace(re, to), q);
+  let out = ALIASES.concat(TERMS).reduce((t, [re, to]) => t.replace(re, to), q);
   return [...out].map(c => KANJI[c] || c).join('');
 }
 
@@ -47,18 +53,24 @@ async function nominatim(q) {
   });
 }
 // 先用日文寫法搜，結果太少再用原文搜一次（Nominatim 規定每秒最多 1 次）
-async function searchPlace(q) {
+const pause = () => new Promise(r => setTimeout(r, 1100)); // Nominatim 限制每秒 1 次
+async function searchPlace(q, { apiKey } = {}) {
   const ja = toJapanese(q);
-  let rows = await nominatim(ja);
+  let rows = await nominatim(ja), aiNames = [];
+  if (!rows.length && apiKey) {
+    aiNames = (await aiPlaceNames(apiKey, q).catch(() => [])).filter(n => n !== ja);
+    for (const n of aiNames) { await pause(); rows = rows.concat(await nominatim(n)); if (rows.length >= 3) break; }
+  }
   if (rows.length < 3 && ja !== q) {
-    await new Promise(r => setTimeout(r, 1100));
+    await pause();
     rows = rows.concat(await nominatim(q));
   }
   const seen = [];
-  return rows.filter(r => {
+  const items = rows.filter(r => {
     if (seen.some(x => Math.abs(x.lat - r.lat) < 0.002 && Math.abs(x.lng - r.lng) < 0.002)) return false;
     seen.push(r); return true;
   });
+  return { items, ja, aiNames };
 }
 
 // ---- 掃描目前地圖範圍內的景點 ----
@@ -204,6 +216,39 @@ ${catalog}
   let plan;
   try { plan = JSON.parse(text); } catch (e) { throw new Error('AI 回傳格式無法解析，請再試一次'); }
   return validatePlan(plan);
+}
+
+// ---- 搜不到時：請 Claude 把中文俗稱翻成日文正式名稱，再拿去 OSM 查 ----
+const NAMES_SCHEMA = {
+  type: 'object', additionalProperties: false, required: ['names'],
+  properties: { names: { type: 'array', items: { type: 'string' } } },
+};
+async function aiPlaceNames(apiKey, q) {
+  if (typeof Anthropic === 'undefined') throw new Error('AI 套件沒有載入');
+  const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true });
+  let resp;
+  try {
+    resp = await client.beta.messages.create({
+      model: AI_MODEL,
+      max_tokens: 2000,
+      betas: ['server-side-fallback-2026-07-01'],
+      fallbacks: 'default',
+      output_config: { effort: 'low', format: { type: 'json_schema', schema: NAMES_SCHEMA } },
+      system: '使用者用中文（常是台灣的俗稱或翻譯）描述日本九州的一個地點。請回傳這個地點在日本當地使用的正式名稱，最多 3 個，最可能的放前面（例如「熊本熊廣場」→「くまモンスクエア」）。只回傳你確定存在的地點；不確定就回傳空陣列。',
+      messages: [{ role: 'user', content: q }],
+    });
+  } catch (err) {
+    if (err instanceof Anthropic.AuthenticationError) throw new Error('API 金鑰無效，請到設定重新輸入');
+    if (err instanceof Anthropic.RateLimitError) throw new Error('請求太頻繁，請稍等一下再試');
+    if (err instanceof Anthropic.APIConnectionError) throw new Error('連不上 Claude API');
+    if (err instanceof Anthropic.APIError) throw new Error(`Claude API 錯誤（${err.status}）`);
+    throw err;
+  }
+  if (resp.stop_reason !== 'end_turn') return [];
+  try {
+    const names = JSON.parse(resp.content.filter(b => b.type === 'text').map(b => b.text).join('')).names || [];
+    return [...new Set(names.map(n => String(n).trim()).filter(Boolean))].slice(0, 3);
+  } catch (e) { return []; }
 }
 
 // 檢查 AI 回傳內容：座標要在九州範圍、引用要存在
